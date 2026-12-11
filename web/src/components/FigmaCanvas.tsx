@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -189,6 +189,7 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
   const [blockRolePrompt, setBlockRolePrompt] = useState("");
 
   const layerRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef<{
     startX: number;
     startY: number;
@@ -581,28 +582,48 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
     };
   }, [measureEdges, doc, viewportPreset]);
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-      const nextZoom = Math.min(1.5, Math.max(0.25, zoom - e.deltaY * 0.0012));
-      const ratio = nextZoom / zoom;
-      setZoom(nextZoom);
-      setPan({
-        x: mouseX - (mouseX - pan.x) * ratio,
-        y: mouseY - (mouseY - pan.y) * ratio
-      });
-      return;
-    }
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
 
-    const dx = e.shiftKey && Math.abs(e.deltaX) < 1 ? e.deltaY : e.deltaX;
-    const dy = e.shiftKey && Math.abs(e.deltaX) < 1 ? 0 : e.deltaY;
-    setPan({
-      x: pan.x - dx * 0.9,
-      y: pan.y - dy * 0.9
-    });
-  };
+    const onWheel = (e: WheelEvent) => {
+      // React synthetic onWheel은 passive 리스너라 Ctrl+Wheel 크롬 기본 창 확대를 막지 못하므로
+      // 반드시 non-passive 네이티브 리스너에서 preventDefault()를 호출합니다.
+      e.preventDefault();
+      const state = useFigmaStore.getState();
+      const curZoom = state.zoom;
+      const curPan = state.pan;
+      const unitScale = e.deltaMode === 1 ? 18 : 1;
+      const dy = e.deltaY * unitScale;
+      const dx = e.deltaX * unitScale;
+
+      if (e.ctrlKey || e.metaKey) {
+        e.stopPropagation();
+        const rect = el.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        const rawNext = curZoom * Math.exp(-dy * 0.0022);
+        const clampedZoom = Math.min(3, Math.max(0.15, Number(rawNext.toFixed(3))));
+        const ratio = clampedZoom / curZoom;
+        state.setZoom(clampedZoom);
+        state.setPan({
+          x: mouseX - (mouseX - curPan.x) * ratio,
+          y: mouseY - (mouseY - curPan.y) * ratio
+        });
+        return;
+      }
+
+      const panDx = e.shiftKey && Math.abs(dx) < 1 ? dy : dx;
+      const panDy = e.shiftKey && Math.abs(dx) < 1 ? 0 : dy;
+      state.setPan({
+        x: curPan.x - panDx * 0.9,
+        y: curPan.y - panDy * 0.9
+      });
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -976,7 +997,9 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
 
       {/* 무한 팬·줌 멀티 페이지 와이어프레임 그래프 */}
       <div
-        onWheel={handleWheel}
+        ref={viewportRef}
+        style={{ touchAction: "none" }}
+        data-testid="canvas-viewport"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}

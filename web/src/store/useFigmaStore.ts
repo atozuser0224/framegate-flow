@@ -1459,7 +1459,7 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
     });
   },
   setZoom: (zoom) => {
-    const next = Math.min(1.5, Math.max(0.25, Number(zoom.toFixed(2))));
+    const next = Math.min(3, Math.max(0.15, Number(zoom.toFixed(3))));
     set({ zoom: next });
     sendOrQueuePrefs({ zoom: next }, true);
   },

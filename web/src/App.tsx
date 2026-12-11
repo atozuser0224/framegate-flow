@@ -81,6 +81,26 @@ export default function App() {
         e.preventDefault();
         deleteNode(selectedNodeId);
       } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "=" || e.key === "+" || e.code === "NumpadAdd")
+      ) {
+        e.preventDefault();
+        const st = useFigmaStore.getState();
+        st.setZoom(st.zoom + 0.15);
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract")
+      ) {
+        e.preventDefault();
+        const st = useFigmaStore.getState();
+        st.setZoom(st.zoom - 0.15);
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "0" || e.code === "Numpad0")
+      ) {
+        e.preventDefault();
+        useFigmaStore.getState().fitGraphOverview();
+      } else if (
         selectedNodeId &&
         ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
       ) {
@@ -91,8 +111,18 @@ export default function App() {
         nudgeNode(selectedNodeId, dx, dy);
       }
     };
+    const onGlobalWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        // 브라우저(크롬) 자체 창 확대/축소를 원천 차단합니다.
+        e.preventDefault();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("wheel", onGlobalWheel, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", onGlobalWheel);
+    };
   }, [undo, redo, selectedNodeId, duplicateNode, deleteNode, nudgeNode, toggleNodeLock]);
 
   const useMobileUi =
