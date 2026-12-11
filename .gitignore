@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+web/dist/
+src-tauri/target/
+src-tauri/resources/ws-bridge.cjs
+
+# Local runtime design documents & preferences (auto-generated on launch)
+.design/
+
+# Logs, caches, and OS metadata
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

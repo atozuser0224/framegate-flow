@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "framegate-figma": {
+      "command": "npx",
+      "args": ["tsx", "./server/mcp-server.ts"],
+      "env": {
+        "NODE_ENV": "development"
+      }
+    }
+  }
+}

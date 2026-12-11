@@ -1,0 +1,18 @@
+[package]
+name = "framegate-flow"
+version = "1.0.0"
+description = "FrameGate Flow — AI Scene Graph & Wireframe Studio Desktop"
+authors = ["FrameGate Team"]
+edition = "2021"
+
+[lib]
+name = "framegate_flow_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

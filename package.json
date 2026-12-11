@@ -1,0 +1,56 @@
+{
+  "name": "framegate-flow",
+  "version": "1.0.0",
+  "description": "AI-controlled Figma-like Scene Graph Studio with interactive UI walkthroughs, live backend API wiring, prompt-hydrated blocks, 8-rule gatekeeper linter, and deterministic React TSX export.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "figma",
+    "ai-ui",
+    "mcp",
+    "design-system",
+    "scene-graph",
+    "react",
+    "tauri",
+    "prototyping"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/atozuser0224/framegate-flow.git"
+  },
+  "scripts": {
+    "dev": "concurrently \"tsx server/ws-bridge.ts\" \"vite --config web/vite.config.ts --port 4820\"",
+    "mcp": "tsx server/mcp-server.ts",
+    "build": "tsc --noEmit && vite build --config web/vite.config.ts",
+    "build:desktop-backend": "esbuild server/ws-bridge.ts --bundle --platform=node --format=cjs --external:playwright --external:fsevents --outfile=src-tauri/resources/ws-bridge.cjs",
+    "test": "tsx server/verify-e2e.ts",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "npm run build && npm run build:desktop-backend && tauri build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@tauri-apps/api": "^2.13.0",
+    "chokidar": "^4.0.3",
+    "lucide-react": "^0.511.0",
+    "playwright": "^1.52.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "ws": "^8.18.2",
+    "zod": "^3.25.0",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.1.7",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}
