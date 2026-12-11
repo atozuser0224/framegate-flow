@@ -1,0 +1,26 @@
+services:
+  framegate-relay:
+    build:
+      context: .
+    container_name: framegate-relay
+    restart: unless-stopped
+    environment:
+      PORT: "18745"
+      BIND_HOST: "0.0.0.0"
+      ACCOUNT_RELAY_URL: "https://connect.168-107-20-114.sslip.io"
+      STATE_PATH: "/srv/app/data/relay-state.json"
+      PUBLIC_DIR: "/srv/app/public"
+    ports:
+      - "127.0.0.1:18745:18745"
+    volumes:
+      - framegate-relay-data:/srv/app/data
+    networks:
+      - deploy_default
+    init: true
+
+volumes:
+  framegate-relay-data:
+
+networks:
+  deploy_default:
+    external: true

@@ -8,6 +8,7 @@ import {
   type AgentProviderId,
   type AutoLayoutConfig,
   type ChatMentionItem,
+  type CloudRelayStatus,
   type FigmaDocument,
   type LintReport,
   type NodeAiSuggestions,
@@ -51,6 +52,45 @@ export interface ApiExecutionResult {
 const LOCAL_PREFS_KEY = "framegate-studio-prefs-v1";
 const PC_WS_URL_KEY = "framegate-pc-ws-url-v1";
 const RECENT_PC_URLS_KEY = "framegate-pc-ws-history-v1";
+const MOBILE_CLOUD_AUTH_KEY = "framegate-mobile-cloud-auth-v1";
+export const DEFAULT_ORACLE_RELAY_URL = "https://framegate.168-107-20-114.sslip.io";
+
+export interface MobileCloudAuthState {
+  relayUrl: string;
+  relayToken: string;
+  account: { id: string; email: string; name: string };
+  device: { id: string; name: string };
+}
+
+export interface MobileCloudPcInfo {
+  id: string;
+  name: string;
+  online: boolean;
+  lastSeenAt: string;
+}
+
+export function loadMobileCloudAuth(): MobileCloudAuthState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(MOBILE_CLOUD_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as MobileCloudAuthState;
+    return parsed?.relayToken && parsed?.relayUrl ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildCloudWsUrl(relayUrl: string, token: string, pcId?: string): string {
+  const wsBase = relayUrl
+    .trim()
+    .replace(/\/$/, "")
+    .replace(/^http:/i, "ws:")
+    .replace(/^https:/i, "wss:");
+  const params = new URLSearchParams({ token });
+  if (pcId) params.set("pcId", pcId);
+  return `${wsBase}/ws?${params.toString()}`;
+}
 
 export function isNativeMobileApp(): boolean {
   if (typeof window === "undefined") return false;
@@ -68,8 +108,8 @@ export function normalizeWsUrl(raw: string): string {
   }
   try {
     const u = new URL(trimmed);
-    if (!u.port) u.port = "4821";
-    return `${u.protocol}//${u.hostname}:${u.port}`;
+    if (!u.port && u.protocol === "ws:") u.port = "4821";
+    return `${u.protocol}//${u.host}${u.pathname === "/" ? "" : u.pathname}${u.search}`;
   } catch {
     return trimmed;
   }
@@ -87,6 +127,12 @@ function loadInitialPcWsUrl(): string {
         return normalized;
       }
     }
+    const cloudAuth = loadMobileCloudAuth();
+    if (cloudAuth) {
+      return buildCloudWsUrl(cloudAuth.relayUrl, cloudAuth.relayToken);
+    }
+    const rawHost = window.location.hostname || "localhost";
+    if (rawHost.includes("sslip.io")) return "";
     const saved = window.localStorage.getItem(PC_WS_URL_KEY);
     if (saved) return saved;
     if (isNativeMobileApp()) return "";
@@ -160,6 +206,11 @@ interface FigmaStoreState {
   recentPcUrls: string[];
   mobileConnectModalOpen: boolean;
   uiModeOverride: "auto" | "mobile" | "desktop";
+  cloudRelayStatus: CloudRelayStatus | null;
+  mobileCloudAuth: MobileCloudAuthState | null;
+  mobileCloudPending: { relayUrl: string; sessionId: string; verificationUrl: string } | null;
+  mobileCloudPcs: MobileCloudPcInfo[];
+  mobileTargetPcId: string | null;
   canUndo: boolean;
   canRedo: boolean;
   historyCount: number;
@@ -223,6 +274,12 @@ interface FigmaStoreState {
   connectToPcHost: (rawHost: string) => void;
   setMobileConnectModalOpen: (open: boolean) => void;
   setUiModeOverride: (mode: "auto" | "mobile" | "desktop") => void;
+  startPcCloudAuth: (relayUrl?: string, deviceName?: string) => void;
+  pollPcCloudAuth: (sessionId?: string) => void;
+  logoutPcCloudAuth: () => void;
+  startMobileGoogleAuth: (relayUrl?: string, deviceName?: string) => Promise<string | null>;
+  logoutMobileGoogleAuth: () => Promise<void>;
+  selectMobileCloudPc: (pcId: string) => void;
   sendMessage: (msg: WSClientMessage) => void;
   setSelectedNodeId: (id: string | null) => void;
   setFlowNavigateMode: (enabled: boolean) => void;
@@ -372,6 +429,7 @@ let toastTimer: number | null = null;
 let prefsHydrated = false;
 let prefsFlushTimer: number | null = null;
 let pendingServerPrefs: Partial<StudioPrefs> = {};
+let mobileAuthPollTimer: number | null = null;
 
 function sendOrQueuePrefs(
   patch: Partial<StudioPrefs>,
@@ -415,6 +473,11 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
   recentPcUrls: loadRecentPcUrls(),
   mobileConnectModalOpen: false,
   uiModeOverride: "auto",
+  cloudRelayStatus: null,
+  mobileCloudAuth: loadMobileCloudAuth(),
+  mobileCloudPending: null,
+  mobileCloudPcs: [],
+  mobileTargetPcId: null,
   canUndo: false,
   canRedo: false,
   historyCount: 0,
@@ -604,6 +667,7 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
               msg.availableAgents && msg.availableAgents.length > 0
                 ? msg.availableAgents
                 : get().availableAgents,
+            ...(msg.cloudRelayStatus ? { cloudRelayStatus: msg.cloudRelayStatus } : {}),
             ...(shouldOpenOnboarding ? { agentPickerOpen: true } : {})
           });
 
@@ -741,6 +805,31 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
             pendingBlockPromptNodeId: msg.hydrated ? null : msg.nodeId
           });
           sendOrQueuePrefs({ selectedNodeId: msg.nodeId });
+        } else if (msg.type === "CLOUD_RELAY_STATUS") {
+          set({ cloudRelayStatus: msg.cloudRelay });
+          if (msg.cloudRelay.status === "connected" && msg.cloudRelay.account) {
+            get().showToast(`오라클 릴레이 Google 연동 완료 (${msg.cloudRelay.account.email})`);
+          }
+        } else if ((msg as unknown as { type: string }).type === "RELAY_MOBILE_READY") {
+          const r = msg as unknown as {
+            pcs?: MobileCloudPcInfo[];
+            targetPcId?: string | null;
+          };
+          set({
+            mobileCloudPcs: r.pcs ?? [],
+            mobileTargetPcId: r.targetPcId ?? null
+          });
+        } else if ((msg as unknown as { type: string }).type === "RELAY_PCS_CHANGED") {
+          const r = msg as unknown as { pcs?: MobileCloudPcInfo[] };
+          const nextPcs = r.pcs ?? [];
+          const curTarget = get().mobileTargetPcId;
+          set({
+            mobileCloudPcs: nextPcs,
+            mobileTargetPcId:
+              curTarget && nextPcs.some((p) => p.id === curTarget)
+                ? curTarget
+                : nextPcs.find((p) => p.online)?.id ?? nextPcs[0]?.id ?? null
+          });
         } else if (msg.type === "ERROR") {
           set({ errorMessage: msg.message, loadingSuggestionsFor: null });
         }
@@ -808,6 +897,164 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
   },
   setMobileConnectModalOpen: (mobileConnectModalOpen) => set({ mobileConnectModalOpen }),
   setUiModeOverride: (uiModeOverride) => set({ uiModeOverride }),
+  startPcCloudAuth: (relayUrl, deviceName) => {
+    get().sendMessage({ type: "CLOUD_AUTH_START", relayUrl, deviceName });
+  },
+  pollPcCloudAuth: (sessionId) => {
+    get().sendMessage({ type: "CLOUD_AUTH_POLL", sessionId });
+  },
+  logoutPcCloudAuth: () => {
+    get().sendMessage({ type: "CLOUD_AUTH_LOGOUT" });
+  },
+  selectMobileCloudPc: (pcId) => {
+    set({ mobileTargetPcId: pcId });
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "RELAY_SELECT_PC", pcId }));
+    }
+  },
+  startMobileGoogleAuth: async (relayUrl, deviceName) => {
+    const baseUrl = (relayUrl?.trim() || DEFAULT_ORACLE_RELAY_URL).replace(/\/$/, "");
+    if (mobileAuthPollTimer !== null) {
+      window.clearInterval(mobileAuthPollTimer);
+      mobileAuthPollTimer = null;
+    }
+    try {
+      const res = await fetch(`${baseUrl}/api/auth/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "mobile",
+          name: deviceName?.trim() || "FrameGate Mobile"
+        })
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        sessionId?: string;
+        verificationUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.sessionId || !data.verificationUrl) {
+        set({ errorMessage: data.error || "오라클 Google 로그인 시작에 실패했어요." });
+        return null;
+      }
+
+      const sessionId = data.sessionId;
+      set({
+        mobileCloudPending: {
+          relayUrl: baseUrl,
+          sessionId,
+          verificationUrl: data.verificationUrl
+        },
+        errorMessage: null
+      });
+
+      let tries = 0;
+      mobileAuthPollTimer = window.setInterval(async () => {
+        tries += 1;
+        if (tries > 150) {
+          if (mobileAuthPollTimer !== null) {
+            window.clearInterval(mobileAuthPollTimer);
+            mobileAuthPollTimer = null;
+          }
+          set({ mobileCloudPending: null });
+          return;
+        }
+        try {
+          const pollRes = await fetch(`${baseUrl}/api/auth/poll`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId })
+          });
+          const pollData = (await pollRes.json()) as {
+            ok?: boolean;
+            pending?: boolean;
+            relayToken?: string;
+            account?: { id: string; email: string; name: string };
+            device?: { id: string; name: string };
+            pcs?: MobileCloudPcInfo[];
+          };
+          if (pollRes.status === 202 || pollData.pending) return;
+          if (pollRes.ok && pollData.ok && pollData.relayToken && pollData.account && pollData.device) {
+            if (mobileAuthPollTimer !== null) {
+              window.clearInterval(mobileAuthPollTimer);
+              mobileAuthPollTimer = null;
+            }
+            const savedAuth: MobileCloudAuthState = {
+              relayUrl: baseUrl,
+              relayToken: pollData.relayToken,
+              account: pollData.account,
+              device: pollData.device
+            };
+            try {
+              window.localStorage.setItem(MOBILE_CLOUD_AUTH_KEY, JSON.stringify(savedAuth));
+            } catch {
+              // ignore storage errors
+            }
+            const nextWsUrl = buildCloudWsUrl(baseUrl, pollData.relayToken);
+            set({
+              mobileCloudAuth: savedAuth,
+              mobileCloudPending: null,
+              mobileCloudPcs: pollData.pcs ?? [],
+              errorMessage: null
+            });
+            get().connectToPcHost(nextWsUrl);
+          }
+        } catch {
+          // ignore transient poll error
+        }
+      }, 2200);
+
+      return data.verificationUrl;
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error
+            ? `오라클 릴레이 접속 실패: ${err.message}`
+            : "오라클 릴레이 접속에 실패했어요."
+      });
+      return null;
+    }
+  },
+  logoutMobileGoogleAuth: async () => {
+    if (mobileAuthPollTimer !== null) {
+      window.clearInterval(mobileAuthPollTimer);
+      mobileAuthPollTimer = null;
+    }
+    const auth = get().mobileCloudAuth;
+    if (auth) {
+      try {
+        await fetch(`${auth.relayUrl.replace(/\/$/, "")}/api/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${auth.relayToken}` }
+        });
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      window.localStorage.removeItem(MOBILE_CLOUD_AUTH_KEY);
+    } catch {
+      // ignore
+    }
+    if (socket) {
+      try {
+        socket.onclose = null;
+        socket.close();
+      } catch {
+        // ignore
+      }
+      socket = null;
+    }
+    set({
+      mobileCloudAuth: null,
+      mobileCloudPending: null,
+      mobileCloudPcs: [],
+      mobileTargetPcId: null,
+      pcWsUrl: "",
+      connected: false,
+      doc: null
+    });
+  },
 
   setSelectedNodeId: (id) => {
     set({ selectedNodeId: id });

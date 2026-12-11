@@ -4,10 +4,14 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  Cloud,
   Code2,
   Copy,
+  ExternalLink,
   Layers,
+  Loader2,
   Lock,
+  LogOut,
   MessageSquare,
   Monitor,
   Palette,
@@ -39,7 +43,10 @@ import {
   type HttpMethod
 } from "../../../../shared/figma-schema";
 import { compileSceneToReact } from "../../../../shared/scene-to-react";
-import { useFigmaStore } from "../../store/useFigmaStore";
+import {
+  DEFAULT_ORACLE_RELAY_URL,
+  useFigmaStore
+} from "../../store/useFigmaStore";
 import { FigmaCanvas } from "../FigmaCanvas";
 
 type MobileTab = "canvas" | "edit" | "chat" | "proposals" | "export";
@@ -50,6 +57,10 @@ export function MobileStudioApp() {
   const connected = useFigmaStore((s) => s.connected);
   const pcWsUrl = useFigmaStore((s) => s.pcWsUrl);
   const recentPcUrls = useFigmaStore((s) => s.recentPcUrls);
+  const mobileCloudAuth = useFigmaStore((s) => s.mobileCloudAuth);
+  const mobileCloudPending = useFigmaStore((s) => s.mobileCloudPending);
+  const mobileCloudPcs = useFigmaStore((s) => s.mobileCloudPcs);
+  const mobileTargetPcId = useFigmaStore((s) => s.mobileTargetPcId);
   const canUndo = useFigmaStore((s) => s.canUndo);
   const canRedo = useFigmaStore((s) => s.canRedo);
   const selectedNodeId = useFigmaStore((s) => s.selectedNodeId);
@@ -59,6 +70,9 @@ export function MobileStudioApp() {
   const toastMessage = useFigmaStore((s) => s.toastMessage);
 
   const connectToPcHost = useFigmaStore((s) => s.connectToPcHost);
+  const startMobileGoogleAuth = useFigmaStore((s) => s.startMobileGoogleAuth);
+  const logoutMobileGoogleAuth = useFigmaStore((s) => s.logoutMobileGoogleAuth);
+  const selectMobileCloudPc = useFigmaStore((s) => s.selectMobileCloudPc);
   const setUiModeOverride = useFigmaStore((s) => s.setUiModeOverride);
   const undo = useFigmaStore((s) => s.undo);
   const redo = useFigmaStore((s) => s.redo);
@@ -81,6 +95,10 @@ export function MobileStudioApp() {
 
   const [activeTab, setActiveTab] = useState<MobileTab>("canvas");
   const [hostModalOpen, setHostModalOpen] = useState(false);
+  const [pairingTab, setPairingTab] = useState<"cloud" | "lan">("cloud");
+  const [relayUrlInput, setRelayUrlInput] = useState(
+    mobileCloudAuth?.relayUrl || DEFAULT_ORACLE_RELAY_URL
+  );
   const [pcHostInput, setPcHostInput] = useState(pcWsUrl || "ws://192.168.0.10:4821");
   const [chatInput, setChatInput] = useState("");
   const [tagSelectedInChat, setTagSelectedInChat] = useState(true);
@@ -109,7 +127,7 @@ export function MobileStudioApp() {
     setHostModalOpen(false);
   };
 
-  // 미연결 / 최초 APK 실행 시 PC 연동 카드
+  // 미연결 / Google 오라클 연동 / PC 오프라인 대기 화면
   if (!connected || !doc) {
     return (
       <div
@@ -125,7 +143,7 @@ export function MobileStudioApp() {
               <div>
                 <h1 className="text-sm font-bold">FrameGate Flow Mobile</h1>
                 <p className="text-[11px] text-[#9CA3AF]">
-                  PC 스튜디오와 실시간 양방향 연동
+                  오라클 경유 Google 연동 또는 로컬 Wi-Fi 연결
                 </p>
               </div>
             </div>
@@ -138,57 +156,170 @@ export function MobileStudioApp() {
             </button>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] text-xs text-[#D4D4D8] space-y-1">
-            <div className="font-semibold text-[#60A5FA] flex items-center gap-1.5">
-              <WifiOff className="w-3.5 h-3.5 text-[#F59E0B]" />
-              <span>PC 연결 대기 중</span>
-            </div>
-            <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
-              PC에서 FrameGate Flow 실행 후 상단 📱 버튼을 눌러 표시된 IP 또는 WebSocket 주소를 입력하세요.
-            </p>
-          </div>
-
-          <form onSubmit={handlePcConnect} className="space-y-2.5">
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[#9CA3AF]">PC 서버 주소 (IP 또는 ws://)</span>
-              <input
-                type="text"
-                data-testid="mobile-pc-host-input"
-                value={pcHostInput}
-                onChange={(e) => setPcHostInput(e.target.value)}
-                placeholder="192.168.0.15:4821"
-                className="w-full h-10 px-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] focus:border-[#0D99FF] text-sm font-mono text-white focus:outline-none"
-              />
-            </label>
+          <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-xl border border-[#3E3E3E]">
             <button
-              type="submit"
-              data-testid="mobile-pc-connect-btn"
-              className="w-full h-10 rounded-xl bg-[#0D99FF] hover:bg-[#0B87E3] text-xs font-semibold text-white cursor-pointer"
+              type="button"
+              data-testid="mobile-pairing-tab-cloud"
+              onClick={() => setPairingTab("cloud")}
+              className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                pairingTab === "cloud" ? "bg-[#0D99FF] text-white" : "text-[#9CA3AF]"
+              }`}
             >
-              PC 스튜디오에 연결하기
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Google · 오라클</span>
             </button>
-          </form>
-
-          <div className="space-y-1.5">
-            <div className="text-[10px] text-[#71717A]">빠른 주소 선택</div>
-            <div className="flex flex-wrap gap-1.5">
-              {["ws://localhost:4821", "ws://10.0.2.2:4821", ...recentPcUrls]
-                .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
-                .map((url) => (
-                  <button
-                    key={url}
-                    type="button"
-                    onClick={() => {
-                      setPcHostInput(url);
-                      connectToPcHost(url);
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-[#1E1E1E] border border-[#3E3E3E] text-[10px] font-mono text-[#D4D4D8] cursor-pointer"
-                  >
-                    {url.replace(/^ws:\/\//, "")}
-                  </button>
-                ))}
-            </div>
+            <button
+              type="button"
+              data-testid="mobile-pairing-tab-lan"
+              onClick={() => setPairingTab("lan")}
+              className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                pairingTab === "lan" ? "bg-[#10B981] text-white" : "text-[#9CA3AF]"
+              }`}
+            >
+              <Wifi className="w-3.5 h-3.5" />
+              <span>로컬 Wi-Fi IP</span>
+            </button>
           </div>
+
+          {pairingTab === "cloud" ? (
+            <div className="space-y-3">
+              {mobileCloudAuth ? (
+                <div className="p-3 rounded-xl bg-[#1E1E1E] border border-[#10B981]/40 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#6EE7B7] truncate">
+                        Google 연동됨 · {mobileCloudAuth.account.email}
+                      </div>
+                      <div className="text-[10px] text-[#9CA3AF]">
+                        같은 Google 계정의 PC가 켜지면 자동으로 열립니다
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => logoutMobileGoogleAuth()}
+                      className="p-1.5 rounded-lg bg-[#2C2C2C] text-[#FDA4AF] cursor-pointer shrink-0"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {mobileCloudPcs.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] text-[#9CA3AF]">등록된 PC 선택</div>
+                      {mobileCloudPcs.map((pc) => (
+                        <button
+                          key={pc.id}
+                          type="button"
+                          onClick={() => selectMobileCloudPc(pc.id)}
+                          className="w-full p-2 rounded-lg bg-[#252529] border border-[#3E3E3E] flex items-center justify-between text-xs cursor-pointer"
+                        >
+                          <span className="truncate">{pc.name}</span>
+                          <span
+                            className={`text-[10px] font-mono ${
+                              pc.online ? "text-[#10B981]" : "text-[#9CA3AF]"
+                            }`}
+                          >
+                            {pc.online ? "ONLINE" : "오프라인"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[#9CA3AF] flex items-center gap-1.5">
+                      <WifiOff className="w-3.5 h-3.5 text-[#F59E0B]" />
+                      <span>PC에서 📱 → 'Google 계정으로 PC 연동하기'를 완료하세요.</span>
+                    </div>
+                  )}
+                </div>
+              ) : mobileCloudPending ? (
+                <div className="p-3 rounded-xl bg-[#0D99FF]/10 border border-[#0D99FF]/45 space-y-2.5">
+                  <div className="text-xs text-white flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#60A5FA]" />
+                    <span>Google 로그인 후 '이 기기 승인' 대기 중...</span>
+                  </div>
+                  <a
+                    href={mobileCloudPending.verificationUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full h-10 rounded-xl bg-[#0D99FF] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Google 로그인 페이지 열기</span>
+                  </a>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-[10px] text-[#9CA3AF]">오라클 릴레이 URL</span>
+                    <input
+                      type="text"
+                      value={relayUrlInput}
+                      onChange={(e) => setRelayUrlInput(e.target.value)}
+                      className="w-full h-9 px-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] text-xs font-mono text-[#93C5FD]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="mobile-google-login-btn"
+                    onClick={async () => {
+                      const url = await startMobileGoogleAuth(relayUrlInput);
+                      if (url && typeof window !== "undefined") {
+                        window.open(url, "_blank", "noopener,noreferrer");
+                      }
+                    }}
+                    className="w-full h-10 rounded-xl bg-[#0D99FF] hover:bg-[#0B87E3] text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Cloud className="w-4 h-4" />
+                    <span>Google 계정으로 로그인 및 PC 연동</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <form onSubmit={handlePcConnect} className="space-y-2.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#9CA3AF]">PC 서버 주소 (IP 또는 ws://)</span>
+                  <input
+                    type="text"
+                    data-testid="mobile-pc-host-input"
+                    value={pcHostInput}
+                    onChange={(e) => setPcHostInput(e.target.value)}
+                    placeholder="192.168.0.15:4821"
+                    className="w-full h-10 px-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] focus:border-[#0D99FF] text-sm font-mono text-white focus:outline-none"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  data-testid="mobile-pc-connect-btn"
+                  className="w-full h-10 rounded-xl bg-[#10B981] hover:bg-[#059669] text-xs font-semibold text-white cursor-pointer"
+                >
+                  로컬 PC에 연결하기
+                </button>
+              </form>
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] text-[#71717A]">빠른 주소 선택</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {["ws://localhost:4821", "ws://10.0.2.2:4821", ...recentPcUrls]
+                    .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+                    .map((url) => (
+                      <button
+                        key={url}
+                        type="button"
+                        onClick={() => {
+                          setPcHostInput(url);
+                          connectToPcHost(url);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[#1E1E1E] border border-[#3E3E3E] text-[10px] font-mono text-[#D4D4D8] cursor-pointer"
+                      >
+                        {url.replace(/^wss?:\/\//, "")}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
@@ -207,9 +338,15 @@ export function MobileStudioApp() {
           onClick={() => setHostModalOpen(true)}
           className="px-2.5 py-1 rounded-full bg-[#10B981]/15 border border-[#10B981]/45 text-[11px] font-medium text-[#6EE7B7] flex items-center gap-1.5 min-w-0 cursor-pointer"
         >
-          <Wifi className="w-3 h-3 shrink-0" />
+          {mobileCloudAuth ? (
+            <Cloud className="w-3 h-3 shrink-0 text-[#60A5FA]" />
+          ) : (
+            <Wifi className="w-3 h-3 shrink-0" />
+          )}
           <span className="truncate">
-            PC 연동 · {pcWsUrl.replace(/^wss?:\/\//, "")}
+            {mobileCloudAuth
+              ? `Google · ${mobileCloudPcs.find((p) => p.id === mobileTargetPcId)?.name || mobileCloudAuth.account.email}`
+              : `PC 연동 · ${pcWsUrl.replace(/^wss?:\/\//, "").split("?")[0]}`}
           </span>
         </button>
 
@@ -948,7 +1085,50 @@ export function MobileStudioApp() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl bg-[#252529] border border-[#3E3E3E] p-4 space-y-3"
           >
-            <h3 className="text-sm font-bold text-white">연결할 PC 주소 변경</h3>
+            <h3 className="text-sm font-bold text-white">PC · Google 연동 설정</h3>
+            {mobileCloudAuth && (
+              <div className="p-2.5 rounded-xl bg-[#1E1E1E] border border-[#10B981]/40 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#6EE7B7] truncate">
+                    {mobileCloudAuth.account.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logoutMobileGoogleAuth();
+                      setHostModalOpen(false);
+                    }}
+                    className="px-2 py-0.5 rounded bg-[#2C2C2C] text-[10px] text-[#FDA4AF] cursor-pointer"
+                  >
+                    로그아웃
+                  </button>
+                </div>
+                {mobileCloudPcs.length > 0 && (
+                  <div className="space-y-1">
+                    {mobileCloudPcs.map((pc) => (
+                      <button
+                        key={pc.id}
+                        type="button"
+                        onClick={() => {
+                          selectMobileCloudPc(pc.id);
+                          setHostModalOpen(false);
+                        }}
+                        className={`w-full px-2 py-1.5 rounded-lg border text-left text-[11px] flex items-center justify-between cursor-pointer ${
+                          pc.id === mobileTargetPcId
+                            ? "bg-[#0D99FF]/20 border-[#0D99FF] text-white"
+                            : "bg-[#252529] border-[#3E3E3E] text-[#D4D4D8]"
+                        }`}
+                      >
+                        <span className="truncate">{pc.name}</span>
+                        <span className={pc.online ? "text-[#10B981]" : "text-[#71717A]"}>
+                          {pc.online ? "ONLINE" : "OFFLINE"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <form onSubmit={handlePcConnect} className="space-y-2.5">
               <input
                 type="text"

@@ -413,6 +413,24 @@ export interface StudioPrefs {
   layersTreeExpanded?: boolean;
 }
 
+export interface CloudRelayStatus {
+  relayUrl: string;
+  connected: boolean;
+  status: "disconnected" | "pending_auth" | "connecting" | "connected" | "error";
+  account?: {
+    id: string;
+    email: string;
+    name: string;
+  };
+  device?: {
+    id: string;
+    name: string;
+  };
+  verificationUrl?: string;
+  sessionId?: string;
+  message?: string;
+}
+
 export type WSServerMessage =
   | {
       type: "DOC_SYNC";
@@ -426,7 +444,9 @@ export type WSServerMessage =
       agentConfig?: AgentConfig | null;
       availableAgents?: AgentInfo[];
       studioPrefs?: StudioPrefs;
+      cloudRelayStatus?: CloudRelayStatus;
     }
+  | { type: "CLOUD_RELAY_STATUS"; cloudRelay: CloudRelayStatus }
   | { type: "STUDIO_PREFS_UPDATED"; studioPrefs: StudioPrefs }
   | { type: "EXTRACT_STATUS"; status: "started" | "done" | "error"; message: string }
   | {
@@ -554,7 +574,10 @@ export type WSClientMessage =
       autoRun?: boolean;
     }
   | { type: "RUN_AI_REQUEST_NOW"; requestId: string }
-  | { type: "RESOLVE_AI_REQUEST"; requestId: string };
+  | { type: "RESOLVE_AI_REQUEST"; requestId: string }
+  | { type: "CLOUD_AUTH_START"; relayUrl?: string; deviceName?: string }
+  | { type: "CLOUD_AUTH_POLL"; sessionId?: string }
+  | { type: "CLOUD_AUTH_LOGOUT" };
 
 export function findNodeRootPageId(
   doc: FigmaDocument,

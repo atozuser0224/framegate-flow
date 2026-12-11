@@ -4,6 +4,9 @@ node_modules/
 # Build outputs
 dist/
 web/dist/
+relay/node_modules/
+relay/data/
+relay/public/
 src-tauri/target/
 src-tauri/resources/ws-bridge.cjs
 android/.gradle/

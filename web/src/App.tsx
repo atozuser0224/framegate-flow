@@ -20,6 +20,8 @@ function detectInitialMobileUrlFlag(): boolean {
   try {
     const mode = new URLSearchParams(window.location.search).get("mode");
     if (mode === "mobile") return true;
+    if (mode === "desktop") return false;
+    if (window.location.hostname.includes("sslip.io")) return true;
   } catch {
     // ignore
   }

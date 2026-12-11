@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, RefreshCw, Smartphone, Wifi, X } from "lucide-react";
+import {
+  Check,
+  Cloud,
+  Copy,
+  ExternalLink,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Smartphone,
+  Wifi,
+  X
+} from "lucide-react";
 import QRCode from "qrcode";
-import { useFigmaStore } from "../store/useFigmaStore";
+import {
+  DEFAULT_ORACLE_RELAY_URL,
+  useFigmaStore
+} from "../store/useFigmaStore";
 
 interface PairingInfo {
   hostName: string;
@@ -18,9 +32,16 @@ export function MobileConnectModal() {
   const open = useFigmaStore((s) => s.mobileConnectModalOpen);
   const setOpen = useFigmaStore((s) => s.setMobileConnectModalOpen);
   const pcWsUrl = useFigmaStore((s) => s.pcWsUrl);
+  const cloudRelayStatus = useFigmaStore((s) => s.cloudRelayStatus);
+  const startPcCloudAuth = useFigmaStore((s) => s.startPcCloudAuth);
+  const logoutPcCloudAuth = useFigmaStore((s) => s.logoutPcCloudAuth);
   const showToast = useFigmaStore((s) => s.showToast);
   const setUiModeOverride = useFigmaStore((s) => s.setUiModeOverride);
 
+  const [section, setSection] = useState<"cloud" | "lan">("cloud");
+  const [relayInput, setRelayInput] = useState(
+    cloudRelayStatus?.relayUrl || DEFAULT_ORACLE_RELAY_URL
+  );
   const [pairing, setPairing] = useState<PairingInfo | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [qrSvg, setQrSvg] = useState<string>("");
@@ -34,7 +55,9 @@ export function MobileConnectModal() {
       let baseHttp = "http://localhost:4821";
       try {
         const u = new URL(pcWsUrl || "ws://localhost:4821");
-        baseHttp = `http://${u.hostname}:${u.port || "4821"}`;
+        if (u.protocol === "ws:") {
+          baseHttp = `http://${u.hostname}:${u.port || "4821"}`;
+        }
       } catch {
         // fallback localhost:4821
       }
@@ -56,12 +79,24 @@ export function MobileConnectModal() {
     void loadPairingInfo();
   }, [open]);
 
-  const activeWsUrl =
-    pairing?.wsUrls[selectedIdx] ?? "ws://127.0.0.1:4821";
+  const activeWsUrl = pairing?.wsUrls[selectedIdx] ?? "ws://127.0.0.1:4821";
   const activeMobileWebUrl =
     pairing?.mobileWebUrls[selectedIdx] ??
     `http://127.0.0.1:4820/?mode=mobile&ws=${encodeURIComponent(activeWsUrl)}`;
-  const qrPayload = qrMode === "browser" ? activeMobileWebUrl : activeWsUrl;
+
+  const cloudMobileWebUrl = `${(
+    cloudRelayStatus?.relayUrl || relayInput || DEFAULT_ORACLE_RELAY_URL
+  ).replace(/\/$/, "")}/?mode=mobile`;
+
+  const qrPayload =
+    section === "cloud"
+      ? cloudRelayStatus?.status === "pending_auth" &&
+        cloudRelayStatus.verificationUrl
+        ? cloudRelayStatus.verificationUrl
+        : cloudMobileWebUrl
+      : qrMode === "browser"
+        ? activeMobileWebUrl
+        : activeWsUrl;
 
   useEffect(() => {
     if (!open || !qrPayload) return;
@@ -69,7 +104,7 @@ export function MobileConnectModal() {
     QRCode.toString(qrPayload, {
       type: "svg",
       margin: 1,
-      width: 196,
+      width: 184,
       color: { dark: "#111827", light: "#FFFFFF" }
     })
       .then((svg) => {
@@ -98,7 +133,7 @@ export function MobileConnectModal() {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
-      showToast("모바일 연결 주소를 클립보드에 복사했어요.");
+      showToast("주소를 클립보드에 복사했어요.");
       setTimeout(() => setCopiedKey(null), 1500);
     } catch {
       // ignore
@@ -123,9 +158,9 @@ export function MobileConnectModal() {
               <Smartphone className="w-4 h-4 text-[#60A5FA]" />
             </div>
             <div>
-              <h2 className="text-xs font-bold">모바일 앱 · QR 실시간 연동</h2>
+              <h2 className="text-xs font-bold">모바일 앱 · 오라클 Google 연동</h2>
               <p className="text-[10px] text-[#9CA3AF]">
-                같은 Wi-Fi의 스마트폰에서 PC 캔버스를 실시간으로 수정합니다
+                Google 계정으로 PC와 폰을 어디서나 실시간 연동합니다
               </p>
             </div>
           </div>
@@ -139,141 +174,247 @@ export function MobileConnectModal() {
         </div>
 
         <div className="p-4 space-y-3.5">
-          {/* QR 대상 모드 토글 */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-lg border border-[#3E3E3E] flex-1">
-              <button
-                type="button"
-                onClick={() => setQrMode("browser")}
-                className={`flex-1 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
-                  qrMode === "browser" ? "bg-[#0D99FF] text-white" : "text-[#9CA3AF]"
-                }`}
-              >
-                QR · 폰 브라우저 바로 열기
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrMode("app")}
-                className={`flex-1 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
-                  qrMode === "app" ? "bg-[#A259FF] text-white" : "text-[#9CA3AF]"
-                }`}
-              >
-                APK · PC WS 주소 복사
-              </button>
-            </div>
+          {/* 상단 연결 방식 탭 */}
+          <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-lg border border-[#3E3E3E]">
             <button
               type="button"
-              onClick={loadPairingInfo}
-              title="네트워크 IP 새로고침"
-              className="p-1.5 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E] text-[#9CA3AF] hover:text-white cursor-pointer"
+              data-testid="tab-cloud-relay"
+              onClick={() => setSection("cloud")}
+              className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                section === "cloud" ? "bg-[#0D99FF] text-white" : "text-[#9CA3AF]"
+              }`}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              <Cloud className="w-3.5 h-3.5" />
+              <span>오라클 · Google 계정 연동</span>
+            </button>
+            <button
+              type="button"
+              data-testid="tab-lan-direct"
+              onClick={() => setSection("lan")}
+              className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                section === "lan" ? "bg-[#10B981] text-white" : "text-[#9CA3AF]"
+              }`}
+            >
+              <Wifi className="w-3.5 h-3.5" />
+              <span>로컬 Wi-Fi 직접 연결</span>
             </button>
           </div>
 
-          {/* QR 코드 박스 */}
-          <div className="flex flex-col items-center gap-2 py-2 bg-[#1E1E1E] rounded-xl border border-[#3E3E3E]">
-            {qrSvg ? (
-              <div
-                className="p-2.5 bg-white rounded-xl shadow-md"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            ) : (
-              <div className="w-[196px] h-[196px] flex items-center justify-center text-xs text-[#71717A]">
-                QR 생성 중...
-              </div>
-            )}
-            <div className="text-[10px] text-[#9CA3AF] flex items-center gap-1">
-              <Wifi className="w-3 h-3 text-[#10B981]" />
-              <span>
-                {pairing
-                  ? `${pairing.hostName} · ${pairing.pageCount}개 화면 실시간 동기화 대기`
-                  : "로컬 PC 서버 주소 확인 중"}
-              </span>
-            </div>
-          </div>
-
-          {/* 네트워크 어댑터 선택 (여러 IP 있을 때) */}
-          {pairing && pairing.hostIps.length > 0 && (
-            <div className="space-y-1">
-              <div className="text-[10px] text-[#9CA3AF]">PC 로컬 IP 어댑터 선택</div>
-              <div className="flex flex-wrap gap-1">
-                {pairing.hostIps.map((ip, idx) => (
-                  <button
-                    key={ip}
-                    type="button"
-                    onClick={() => setSelectedIdx(idx)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono border cursor-pointer ${
-                      selectedIdx === idx
-                        ? "bg-[#0D99FF]/20 border-[#0D99FF] text-white"
-                        : "bg-[#1E1E1E] border-[#3E3E3E] text-[#A1A1AA]"
+          {section === "cloud" ? (
+            <div className="space-y-3" data-testid="cloud-google-connect-section">
+              <div className="p-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#E4E4E7]">
+                    PC 오라클 릴레이 상태
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      cloudRelayStatus?.connected
+                        ? "bg-[#10B981]/20 text-[#6EE7B7] border border-[#10B981]/40"
+                        : cloudRelayStatus?.status === "pending_auth"
+                          ? "bg-[#F59E0B]/20 text-[#FCD34D] border border-[#F59E0B]/40"
+                          : "bg-[#383838] text-[#9CA3AF]"
                     }`}
                   >
-                    {ip}
+                    {cloudRelayStatus?.connected
+                      ? "연결됨"
+                      : cloudRelayStatus?.status === "pending_auth"
+                        ? "Google 승인 대기"
+                        : cloudRelayStatus?.status === "connecting"
+                          ? "연결 중..."
+                          : "미연동"}
+                  </span>
+                </div>
+
+                <input
+                  type="text"
+                  value={relayInput}
+                  onChange={(e) => setRelayInput(e.target.value)}
+                  placeholder={DEFAULT_ORACLE_RELAY_URL}
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#252529] border border-[#3E3E3E] text-[11px] font-mono text-[#93C5FD] focus:outline-none focus:border-[#0D99FF]"
+                />
+
+                {cloudRelayStatus?.account ? (
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#10B981]/10 border border-[#10B981]/30">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-white truncate">
+                        {cloudRelayStatus.account.name}
+                      </div>
+                      <div className="text-[10px] font-mono text-[#6EE7B7] truncate">
+                        {cloudRelayStatus.account.email}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={logoutPcCloudAuth}
+                      className="px-2 py-1 rounded bg-[#2C2C2C] hover:bg-[#F43F5E]/25 text-[10px] text-[#FDA4AF] flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>해제</span>
+                    </button>
+                  </div>
+                ) : cloudRelayStatus?.status === "pending_auth" &&
+                  cloudRelayStatus.verificationUrl ? (
+                  <div className="space-y-2 p-2.5 rounded-lg bg-[#0D99FF]/10 border border-[#0D99FF]/40">
+                    <div className="text-[11px] text-[#E4E4E7] flex items-center gap-1.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#60A5FA] shrink-0" />
+                      <span>Google 로그인 후 '이 기기 승인'을 완료하세요</span>
+                    </div>
+                    <a
+                      href={cloudRelayStatus.verificationUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full h-8 rounded-lg bg-[#0D99FF] hover:bg-[#0B87E3] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Google 계정 로그인 창 열기</span>
+                    </a>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="pc-google-login-btn"
+                    onClick={() => startPcCloudAuth(relayInput)}
+                    className="w-full h-9 rounded-lg bg-[#0D99FF] hover:bg-[#0B87E3] text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>Google 계정으로 PC 오라클 연동하기</span>
                   </button>
-                ))}
+                )}
+              </div>
+
+              {/* 모바일 폰 접속 QR */}
+              <div className="flex flex-col items-center gap-2 py-2.5 bg-[#1E1E1E] rounded-xl border border-[#3E3E3E]">
+                {qrSvg ? (
+                  <div
+                    className="p-2 bg-white rounded-xl shadow-md"
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                ) : null}
+                <div className="text-[10px] text-[#9CA3AF] text-center px-3">
+                  {cloudRelayStatus?.status === "pending_auth"
+                    ? "QR을 스캔해 모바일에서 Google 승인을 완료할 수도 있어요"
+                    : "모바일에서 같은 Google 계정으로 로그인하면 LTE/5G에서도 즉시 연동됩니다"}
+                </div>
+                <div className="w-full px-3 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono text-[#93C5FD] truncate">
+                    {cloudMobileWebUrl}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyText("cloud-web", cloudMobileWebUrl)}
+                    className="px-2 py-0.5 rounded bg-[#2C2C2C] text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {copiedKey === "cloud-web" ? (
+                      <Check className="w-3 h-3 text-[#10B981]" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>복사</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-lg border border-[#3E3E3E] flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("browser")}
+                    className={`flex-1 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                      qrMode === "browser" ? "bg-[#0D99FF] text-white" : "text-[#9CA3AF]"
+                    }`}
+                  >
+                    QR · 폰 브라우저
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("app")}
+                    className={`flex-1 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                      qrMode === "app" ? "bg-[#A259FF] text-white" : "text-[#9CA3AF]"
+                    }`}
+                  >
+                    APK · 로컬 WS 주소
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={loadPairingInfo}
+                  title="네트워크 IP 새로고침"
+                  className="p-1.5 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E] text-[#9CA3AF] hover:text-white cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                </button>
+              </div>
+
+              <div className="flex flex-col items-center gap-2 py-2 bg-[#1E1E1E] rounded-xl border border-[#3E3E3E]">
+                {qrSvg ? (
+                  <div
+                    className="p-2 bg-white rounded-xl shadow-md"
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                ) : null}
+                <div className="text-[10px] text-[#9CA3AF] flex items-center gap-1">
+                  <Wifi className="w-3 h-3 text-[#10B981]" />
+                  <span>
+                    {pairing
+                      ? `${pairing.hostName} · ${pairing.pageCount}개 화면`
+                      : "로컬 PC 서버 주소 확인 중"}
+                  </span>
+                </div>
+              </div>
+
+              {pairing && pairing.hostIps.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {pairing.hostIps.map((ip, idx) => (
+                    <button
+                      key={ip}
+                      type="button"
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono border cursor-pointer ${
+                        selectedIdx === idx
+                          ? "bg-[#0D99FF]/20 border-[#0D99FF] text-white"
+                          : "bg-[#1E1E1E] border-[#3E3E3E] text-[#A1A1AA]"
+                      }`}
+                    >
+                      {ip}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E]">
+                <span className="text-[11px] font-mono text-[#6EE7B7] truncate">
+                  {activeWsUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText("ws", activeWsUrl)}
+                  className="px-2 py-1 rounded bg-[#2C2C2C] text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  {copiedKey === "ws" ? (
+                    <Check className="w-3 h-3 text-[#10B981]" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>복사</span>
+                </button>
               </div>
             </div>
           )}
 
-          {/* 연결 주소 복사 카드 */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E]">
-              <div className="min-w-0">
-                <div className="text-[9px] text-[#9CA3AF]">모바일 앱(APK) 입력용 PC 주소</div>
-                <div className="text-[11px] font-mono text-[#6EE7B7] truncate">
-                  {activeWsUrl}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyText("ws", activeWsUrl)}
-                className="px-2 py-1 rounded bg-[#2C2C2C] hover:bg-[#383838] text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                {copiedKey === "ws" ? (
-                  <Check className="w-3 h-3 text-[#10B981]" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-                <span>복사</span>
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E]">
-              <div className="min-w-0">
-                <div className="text-[9px] text-[#9CA3AF]">모바일 웹/PWA 바로 접속 URL</div>
-                <div className="text-[11px] font-mono text-[#93C5FD] truncate">
-                  {activeMobileWebUrl}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyText("web", activeMobileWebUrl)}
-                className="px-2 py-1 rounded bg-[#2C2C2C] hover:bg-[#383838] text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                {copiedKey === "web" ? (
-                  <Check className="w-3 h-3 text-[#10B981]" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-                <span>복사</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-1 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="switch-to-mobile-preview-btn"
-              onClick={() => {
-                setUiModeOverride("mobile");
-                setOpen(false);
-              }}
-              className="flex-1 h-8 rounded-lg bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white cursor-pointer"
-            >
-              현재 창에서 모바일 앱 UI 미리보기
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="switch-to-mobile-preview-btn"
+            onClick={() => {
+              setUiModeOverride("mobile");
+              setOpen(false);
+            }}
+            className="w-full h-8 rounded-lg bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white cursor-pointer"
+          >
+            현재 창에서 모바일 앱 UI 미리보기
+          </button>
         </div>
       </div>
     </div>

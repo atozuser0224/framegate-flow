@@ -53,6 +53,14 @@ import {
 } from "./doc-store.js";
 import { lintFigmaDocument } from "./figma-linter.js";
 import { searchDesignReferences } from "./reference-extractor.js";
+import {
+  forwardToCloudRelay,
+  getCloudRelayStatus,
+  initCloudRelayClient,
+  logoutCloudGoogleAuth,
+  pollCloudGoogleAuth,
+  startCloudGoogleAuth
+} from "./cloud-relay.js";
 
 const WS_PORT = Number(process.env.FRAMEGATE_WS_PORT ?? 4821);
 const WEB_PORT = Number(process.env.FRAMEGATE_WEB_PORT ?? 4820);
@@ -111,7 +119,8 @@ function buildSyncPayload(doc: FigmaDocument): WSServerMessage {
     mcpAgentName: mcp.mcpAgentName,
     agentConfig: readAgentConfig(),
     availableAgents: detectAvailableAgents(),
-    studioPrefs: readStudioPrefs()
+    studioPrefs: readStudioPrefs(),
+    cloudRelayStatus: getCloudRelayStatus()
   };
 }
 
@@ -122,6 +131,7 @@ function broadcast(wss: WebSocketServer, message: WSServerMessage): void {
       client.send(data);
     }
   }
+  forwardToCloudRelay(message);
 }
 
 async function handleClientMessage(
@@ -815,6 +825,24 @@ async function handleClientMessage(
       }
       break;
     }
+
+    case "CLOUD_AUTH_START": {
+      const status = await startCloudGoogleAuth(msg.relayUrl, msg.deviceName);
+      broadcast(wss, { type: "CLOUD_RELAY_STATUS", cloudRelay: status });
+      break;
+    }
+
+    case "CLOUD_AUTH_POLL": {
+      await pollCloudGoogleAuth(undefined, msg.sessionId);
+      broadcast(wss, { type: "CLOUD_RELAY_STATUS", cloudRelay: getCloudRelayStatus() });
+      break;
+    }
+
+    case "CLOUD_AUTH_LOGOUT": {
+      await logoutCloudGoogleAuth();
+      broadcast(wss, { type: "CLOUD_RELAY_STATUS", cloudRelay: getCloudRelayStatus() });
+      break;
+    }
   }
 }
 
@@ -882,6 +910,32 @@ export function startWsBridge(): void {
   const wss = new WebSocketServer({ server: httpServer });
   httpServer.listen(WS_PORT, "0.0.0.0", () => {
     console.log(`[FrameGate WS Bridge] Listening on ws://localhost:${WS_PORT}`);
+  });
+
+  const relayVirtualWs = {
+    send: (raw: string) => {
+      try {
+        forwardToCloudRelay(JSON.parse(raw) as WSServerMessage);
+      } catch {
+        // ignore
+      }
+    }
+  } as unknown as WebSocket;
+
+  initCloudRelayClient({
+    onStatusChange: (status) => {
+      broadcast(wss, { type: "CLOUD_RELAY_STATUS", cloudRelay: status });
+    },
+    onMobileMessage: async (msg) => {
+      await handleClientMessage(wss, relayVirtualWs, msg);
+    },
+    getLatestSyncPayload: () => {
+      try {
+        return buildSyncPayload(readDoc());
+      } catch {
+        return null;
+      }
+    }
   });
 
   wss.on("connection", (ws) => {

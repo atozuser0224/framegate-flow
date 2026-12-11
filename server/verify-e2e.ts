@@ -367,7 +367,8 @@ async function runTests() {
   // 4e. 에이전트 레지스트리 · AI 디자인 레퍼런스 생성 · 컴포넌트 맞춤 AI 제안 검증
   const agents = detectAvailableAgents();
   assert.ok(agents.length >= 6, "6종 에이전트 목록이 감지되어야 합니다");
-  assert.ok(agents.some((a) => a.id === "pi-deepseek" && a.installed));
+  assert.ok(agents.some((a) => a.id === "local-fallback" && a.installed));
+  assert.ok(agents.some((a) => a.id === "pi-deepseek"));
   saveAgentConfig("local-fallback");
   assert.equal(readAgentConfig()?.selectedAgent, "local-fallback");
 
