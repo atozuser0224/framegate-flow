@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import chokidar from "chokidar";
 import { WebSocket, WebSocketServer } from "ws";
 import { computeGraphLayoutPositions } from "../shared/graph-layout.js";
@@ -51,6 +55,45 @@ import { lintFigmaDocument } from "./figma-linter.js";
 import { searchDesignReferences } from "./reference-extractor.js";
 
 const WS_PORT = Number(process.env.FRAMEGATE_WS_PORT ?? 4821);
+const WEB_PORT = Number(process.env.FRAMEGATE_WEB_PORT ?? 4820);
+
+function getLanIpv4Addresses(): string[] {
+  const ifaces = os.networkInterfaces();
+  const ips: string[] = [];
+  for (const entries of Object.values(ifaces)) {
+    if (!entries) continue;
+    for (const entry of entries) {
+      if (entry.family === "IPv4" && !entry.internal) {
+        ips.push(entry.address);
+      }
+    }
+  }
+  return Array.from(new Set(ips));
+}
+
+function getMimeType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  switch (ext) {
+    case ".html":
+      return "text/html; charset=utf-8";
+    case ".js":
+    case ".mjs":
+      return "application/javascript; charset=utf-8";
+    case ".css":
+      return "text/css; charset=utf-8";
+    case ".json":
+    case ".webmanifest":
+      return "application/json; charset=utf-8";
+    case ".svg":
+      return "image/svg+xml";
+    case ".png":
+      return "image/png";
+    case ".ico":
+      return "image/x-icon";
+    default:
+      return "application/octet-stream";
+  }
+}
 
 function buildSyncPayload(doc: FigmaDocument): WSServerMessage {
   const lintReport = lintFigmaDocument(doc);
@@ -778,8 +821,68 @@ async function handleClientMessage(
 export function startWsBridge(): void {
   ensureDocFile();
 
-  const wss = new WebSocketServer({ port: WS_PORT });
-  console.log(`[FrameGate WS Bridge] Listening on ws://localhost:${WS_PORT}`);
+  const webDistDir = path.resolve(process.cwd(), "web", "dist");
+  const httpServer = http.createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const reqUrl = new URL(req.url ?? "/", `http://localhost:${WS_PORT}`);
+    if (reqUrl.pathname === "/api/pairing-info") {
+      const ips = getLanIpv4Addresses();
+      let projectName = "FrameGate Flow";
+      let pageCount = 0;
+      try {
+        const d = readDoc();
+        projectName = d.projectName;
+        pageCount = d.pages.length;
+      } catch {
+        // fallback defaults
+      }
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          hostName: os.hostname(),
+          hostIps: ips,
+          wsPort: WS_PORT,
+          webPort: WEB_PORT,
+          wsUrls: ips.map((ip) => `ws://${ip}:${WS_PORT}`),
+          mobileWebUrls: ips.map(
+            (ip) =>
+              `http://${ip}:${WS_PORT}/?mode=mobile&ws=${encodeURIComponent(`ws://${ip}:${WS_PORT}`)}`
+          ),
+          projectName,
+          pageCount
+        })
+      );
+      return;
+    }
+
+    if (fs.existsSync(path.join(webDistDir, "index.html"))) {
+      const cleanRel = decodeURIComponent(reqUrl.pathname).replace(/^\/+/, "");
+      const candidate = cleanRel ? path.resolve(webDistDir, cleanRel) : path.join(webDistDir, "index.html");
+      const safePath =
+        candidate.startsWith(webDistDir) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
+          ? candidate
+          : path.join(webDistDir, "index.html");
+      res.writeHead(200, { "Content-Type": getMimeType(safePath) });
+      fs.createReadStream(safePath).pipe(res);
+      return;
+    }
+
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(`FrameGate WS Bridge running on port ${WS_PORT}`);
+  });
+
+  const wss = new WebSocketServer({ server: httpServer });
+  httpServer.listen(WS_PORT, "0.0.0.0", () => {
+    console.log(`[FrameGate WS Bridge] Listening on ws://localhost:${WS_PORT}`);
+  });
 
   wss.on("connection", (ws) => {
     try {

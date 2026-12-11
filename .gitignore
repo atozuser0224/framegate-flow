@@ -6,6 +6,11 @@ dist/
 web/dist/
 src-tauri/target/
 src-tauri/resources/ws-bridge.cjs
+android/.gradle/
+android/app/build/
+android/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
 
 # Local runtime design documents & preferences (auto-generated on launch)
 .design/

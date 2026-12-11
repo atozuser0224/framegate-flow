@@ -15,6 +15,7 @@ export default defineConfig({
     }
   },
   server: {
+    host: true,
     port: Number(process.env.FRAMEGATE_WEB_PORT ?? 4820),
     strictPort: true
   },

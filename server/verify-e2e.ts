@@ -52,6 +52,7 @@ async function runTests() {
   // Phase 1: 시드 무결성 + WebSocket 실시간 동기화 검증
   // -------------------------------------------------------------------------
   startWsBridge();
+  await new Promise((r) => setTimeout(r, 150));
 
   const ws = new WebSocket("ws://localhost:4821");
   const syncMessages: WSServerMessage[] = [];

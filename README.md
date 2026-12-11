@@ -48,7 +48,9 @@ Open **http://localhost:4820** (WebSocket bridge runs on port `4821`).
 
 ---
 
-## Desktop App (Tauri)
+## Desktop & Mobile Companion Apps
+
+### Desktop App (Tauri — Windows / macOS / Linux)
 
 Download prebuilt installers from **GitHub Releases**, or build locally:
 
@@ -61,6 +63,18 @@ npm run desktop:build
 ```
 
 > Note: Standalone desktop builds require **Node.js 20+** on `PATH` (standard installer locations on Windows, macOS Homebrew/pkg, and Linux are detected automatically) to run the local WebSocket + AI bridge sidecar.
+
+### Mobile Companion App (Android APK + QR Phone Browser Sync)
+
+Edit canvases, test backend APIs, chat with AI, switch design themes, and attach blocks from your phone while synced live with your PC:
+
+- **Option 1 — Instant QR Pairing (iOS & Android browsers)**: Click the **`📱`** button in the PC toolbar to display a QR code and LAN URL (`http://<PC-LAN-IP>:4821/?mode=mobile&ws=ws://<PC-LAN-IP>:4821`). Scan from your phone on the same Wi-Fi network.
+- **Option 2 — Native Android APK (Capacitor)**: Install `FrameGate-Flow-Mobile.apk` from **GitHub Releases**, enter your PC's LAN IP (`192.168.x.x:4821`), and edit `.design/figma-doc.json` on your PC in real time.
+
+```bash
+# Sync web build to Android project
+npm run mobile:sync
+```
 
 ---
 

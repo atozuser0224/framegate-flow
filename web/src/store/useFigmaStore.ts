@@ -49,6 +49,67 @@ export interface ApiExecutionResult {
 }
 
 const LOCAL_PREFS_KEY = "framegate-studio-prefs-v1";
+const PC_WS_URL_KEY = "framegate-pc-ws-url-v1";
+const RECENT_PC_URLS_KEY = "framegate-pc-ws-history-v1";
+
+export function isNativeMobileApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+export function normalizeWsUrl(raw: string): string {
+  let trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) {
+    trimmed = trimmed.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+  } else if (!/^wss?:\/\//i.test(trimmed)) {
+    trimmed = `ws://${trimmed}`;
+  }
+  try {
+    const u = new URL(trimmed);
+    if (!u.port) u.port = "4821";
+    return `${u.protocol}//${u.hostname}:${u.port}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+function loadInitialPcWsUrl(): string {
+  if (typeof window === "undefined") return "ws://localhost:4821";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromParam = params.get("ws") || params.get("host");
+    if (fromParam) {
+      const normalized = normalizeWsUrl(fromParam);
+      if (normalized) {
+        window.localStorage.setItem(PC_WS_URL_KEY, normalized);
+        return normalized;
+      }
+    }
+    const saved = window.localStorage.getItem(PC_WS_URL_KEY);
+    if (saved) return saved;
+    if (isNativeMobileApp()) return "";
+  } catch {
+    // ignore storage/url errors
+  }
+  const rawHost = window.location.hostname || "localhost";
+  const wsHost = rawHost.includes("tauri") ? "localhost" : rawHost;
+  const wsPort =
+    (import.meta as { env?: Record<string, string> }).env?.VITE_WS_PORT || "4821";
+  return `ws://${wsHost}:${wsPort}`;
+}
+
+function loadRecentPcUrls(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_PC_URLS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadLocalPrefs(): StudioPrefs {
   if (typeof window === "undefined") return {};
@@ -95,6 +156,10 @@ interface FigmaStoreState {
   doc: FigmaDocument | null;
   lintReport: LintReport | null;
   connected: boolean;
+  pcWsUrl: string;
+  recentPcUrls: string[];
+  mobileConnectModalOpen: boolean;
+  uiModeOverride: "auto" | "mobile" | "desktop";
   canUndo: boolean;
   canRedo: boolean;
   historyCount: number;
@@ -155,6 +220,9 @@ interface FigmaStoreState {
   lastTransitionPreset: TransitionPreset;
 
   connect: () => void;
+  connectToPcHost: (rawHost: string) => void;
+  setMobileConnectModalOpen: (open: boolean) => void;
+  setUiModeOverride: (mode: "auto" | "mobile" | "desktop") => void;
   sendMessage: (msg: WSClientMessage) => void;
   setSelectedNodeId: (id: string | null) => void;
   setFlowNavigateMode: (enabled: boolean) => void;
@@ -343,6 +411,10 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
   doc: null,
   lintReport: null,
   connected: false,
+  pcWsUrl: loadInitialPcWsUrl(),
+  recentPcUrls: loadRecentPcUrls(),
+  mobileConnectModalOpen: false,
+  uiModeOverride: "auto",
   canUndo: false,
   canRedo: false,
   historyCount: 0,
@@ -404,6 +476,8 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
   lastTransitionPreset: "SMART_ANIMATE",
 
   connect: () => {
+    const targetUrl = get().pcWsUrl;
+    if (!targetUrl) return;
     if (
       socket &&
       (socket.readyState === WebSocket.OPEN ||
@@ -412,11 +486,7 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
       return;
     }
 
-    const rawHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
-    const wsHost = !rawHost || rawHost.includes("tauri") ? "localhost" : rawHost;
-    const wsPort =
-      (import.meta as { env?: Record<string, string> }).env?.VITE_WS_PORT || "4821";
-    const ws = new WebSocket(`ws://${wsHost}:${wsPort}`);
+    const ws = new WebSocket(targetUrl);
     socket = ws;
 
     ws.onopen = () => {
@@ -700,6 +770,44 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
       socket.send(JSON.stringify(msg));
     }
   },
+  connectToPcHost: (rawHost) => {
+    const normalized = normalizeWsUrl(rawHost);
+    if (!normalized) return;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (socket) {
+      try {
+        socket.onclose = null;
+        socket.close();
+      } catch {
+        // ignore
+      }
+      socket = null;
+    }
+    const nextHistory = [
+      normalized,
+      ...get().recentPcUrls.filter((u) => u !== normalized)
+    ].slice(0, 5);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(PC_WS_URL_KEY, normalized);
+        window.localStorage.setItem(RECENT_PC_URLS_KEY, JSON.stringify(nextHistory));
+      } catch {
+        // ignore
+      }
+    }
+    set({
+      pcWsUrl: normalized,
+      recentPcUrls: nextHistory,
+      connected: false,
+      errorMessage: null
+    });
+    get().connect();
+  },
+  setMobileConnectModalOpen: (mobileConnectModalOpen) => set({ mobileConnectModalOpen }),
+  setUiModeOverride: (uiModeOverride) => set({ uiModeOverride }),
 
   setSelectedNodeId: (id) => {
     set({ selectedNodeId: id });

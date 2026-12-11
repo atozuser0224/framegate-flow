@@ -1,0 +1,10 @@
+{
+  "name": "FrameGate Flow Mobile",
+  "short_name": "FrameGate",
+  "description": "PC-synced AI Figma Scene Graph & Flow Companion App",
+  "start_url": "/?mode=mobile",
+  "display": "standalone",
+  "background_color": "#1E1E1E",
+  "theme_color": "#1E1E1E",
+  "orientation": "portrait"
+}

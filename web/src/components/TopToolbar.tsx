@@ -82,6 +82,7 @@ export function TopToolbar() {
   const applyThemeMode = useFigmaStore((s) => s.applyThemeMode);
   const setPreviewState = useFigmaStore((s) => s.setPreviewState);
   const setExportModalOpen = useFigmaStore((s) => s.setExportModalOpen);
+  const setMobileConnectModalOpen = useFigmaStore((s) => s.setMobileConnectModalOpen);
 
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -239,7 +240,7 @@ export function TopToolbar() {
                 key={st.id}
                 type="button"
                 onClick={() => setPreviewState(st.id)}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                   active
                     ? "bg-[#383838] text-white border border-[#0D99FF]/60"
                     : "text-[#9CA3AF] hover:text-white"
@@ -428,6 +429,17 @@ export function TopToolbar() {
             </span>
           </div>
         )}
+
+        <button
+          type="button"
+          data-testid="mobile-connect-btn"
+          onClick={() => setMobileConnectModalOpen(true)}
+          title="모바일 앱(APK) · QR 코드 실시간 PC 연동"
+          className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-[#E4E4E7] flex items-center gap-1 cursor-pointer"
+        >
+          <Smartphone className="w-3.5 h-3.5 text-[#10B981]" />
+          <span className="hidden 2xl:inline">모바일</span>
+        </button>
 
         <button
           type="button"

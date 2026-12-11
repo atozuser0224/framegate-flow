@@ -145,7 +145,7 @@ function buildRoundedPolylinePath(points: Point[], radius = 14): string {
   return d;
 }
 
-export function FigmaCanvas() {
+export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {}) {
   const doc = useFigmaStore((s) => s.doc);
   const zoom = useFigmaStore((s) => s.zoom);
   const pan = useFigmaStore((s) => s.pan);
@@ -639,10 +639,36 @@ export function FigmaCanvas() {
     setIsDragging(false);
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    setIsDragging(true);
+    draggingRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      origX: pan.x,
+      origY: pan.y
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!draggingRef.current || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    setPan({
+      x: draggingRef.current.origX + (t.clientX - draggingRef.current.startX),
+      y: draggingRef.current.origY + (t.clientY - draggingRef.current.startY)
+    });
+  };
+
+  const handleTouchEnd = () => {
+    draggingRef.current = null;
+    setIsDragging(false);
+  };
+
   return (
     <main className="flex-1 relative overflow-hidden figma-dot-grid select-none">
-      {/* 패널이 접혀 있을 때만 상단 좌측 빠른 복원 알약 표시 (캔버스 가림 없음) */}
-      {(!moodboardOpen || !blocksOpen) && (
+      {/* 패널이 접혀 있을 때만 상단 좌측 빠른 복원 알약 표시 (모바일 전용 UI에서는 하단 탭 사용) */}
+      {!mobileMode && (!moodboardOpen || !blocksOpen) && (
         <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
           {!moodboardOpen && (
             <button
@@ -955,6 +981,9 @@ export function FigmaCanvas() {
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
         onDragOver={(e) => {
           const hasBlock =
             Boolean(draggingBlockId) ||

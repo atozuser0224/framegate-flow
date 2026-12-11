@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MOTION_KEYFRAMES_CSS } from "../../shared/motion-styles";
 import { AgentPickerModal } from "./components/AgentPickerModal";
 import { BlockPalettePanel } from "./components/BlockPalettePanel";
@@ -7,11 +7,24 @@ import { DesignProposalPanel } from "./components/DesignProposalPanel";
 import { ExportModal } from "./components/ExportModal";
 import { FigmaCanvas } from "./components/FigmaCanvas";
 import { LeftLayersPanel } from "./components/LeftLayersPanel";
+import { MobileConnectModal } from "./components/MobileConnectModal";
 import { MotionModal } from "./components/MotionModal";
 import { RightInspector } from "./components/RightInspector";
 import { StudioChatDrawer } from "./components/StudioChatDrawer";
 import { TopToolbar } from "./components/TopToolbar";
-import { useFigmaStore } from "./store/useFigmaStore";
+import { MobileStudioApp } from "./components/mobile/MobileStudioApp";
+import { isNativeMobileApp, useFigmaStore } from "./store/useFigmaStore";
+
+function detectInitialMobileUrlFlag(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if (mode === "mobile") return true;
+  } catch {
+    // ignore
+  }
+  return isNativeMobileApp();
+}
 
 export default function App() {
   const connect = useFigmaStore((s) => s.connect);
@@ -25,10 +38,22 @@ export default function App() {
   const deleteNode = useFigmaStore((s) => s.deleteNode);
   const nudgeNode = useFigmaStore((s) => s.nudgeNode);
   const toggleNodeLock = useFigmaStore((s) => s.toggleNodeLock);
+  const uiModeOverride = useFigmaStore((s) => s.uiModeOverride);
+
+  const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
+  const [urlOrNativeMobile] = useState<boolean>(detectInitialMobileUrlFlag);
 
   useEffect(() => {
     connect();
   }, [connect]);
+
+  useEffect(() => {
+    const onResize = () => setIsNarrowScreen(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -68,6 +93,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undo, redo, selectedNodeId, duplicateNode, deleteNode, nudgeNode, toggleNodeLock]);
 
+  const useMobileUi =
+    uiModeOverride === "mobile" ||
+    (uiModeOverride === "auto" && (urlOrNativeMobile || isNarrowScreen));
+
   const showChatKickoff =
     !doc || doc.workspaceStage === "chat_onboarding" || doc.pages.length === 0;
 
@@ -88,7 +117,9 @@ export default function App() {
         </div>
       )}
 
-      {showChatKickoff ? (
+      {useMobileUi ? (
+        <MobileStudioApp />
+      ) : showChatKickoff ? (
         <ChatKickoffView />
       ) : (
         <>
@@ -104,6 +135,7 @@ export default function App() {
         </>
       )}
 
+      <MobileConnectModal />
       <AgentPickerModal />
       <MotionModal />
       <ExportModal />
