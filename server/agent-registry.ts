@@ -161,31 +161,32 @@ function buildCliArgsForAgent(
   agentId: AgentProviderId,
   flatPrompt: string,
   customModel?: string
-): { bin: string; args: string[] } | null {
+): { bin: string; args: string[]; useStdin?: boolean } | null {
   switch (agentId) {
     case "pi-deepseek":
       return {
         bin: "pi",
+        useStdin: true,
         args: [
           "--model",
           customModel || "opencode-go/deepseek-v4.1-flash",
           "--thinking",
-          "minimal",
+          "off",
           "--no-extensions",
           "--no-mcp",
           "--no-session",
-          "--tools",
-          "",
+          "--no-tools",
           "--mode",
           "text",
           "-p",
-          flatPrompt
+          "Follow the task instructions from stdin strictly and output ONLY valid JSON."
         ]
       };
     case "claude-code":
       return {
         bin: "claude",
-        args: ["-p", flatPrompt, "--output-format", "text"]
+        useStdin: true,
+        args: ["-p", "Follow stdin instructions and output ONLY valid JSON.", "--output-format", "text"]
       };
     case "codex-cli":
       return {
@@ -200,7 +201,8 @@ function buildCliArgsForAgent(
     case "gemini-cli":
       return {
         bin: "gemini",
-        args: ["-p", flatPrompt]
+        useStdin: true,
+        args: ["-p", "Follow stdin instructions and output ONLY valid JSON."]
       };
     case "local-fallback":
     default:
@@ -230,7 +232,7 @@ export async function runAgentJsonPrompt(
     return { json: null, agentId, agentLabel: label };
   }
 
-  // Windows cmd/argv 안정성을 위해 개행/쌍따옴표 정규화
+  // Windows cmd/argv fallback sanitization when stdin isn't used
   const flatPrompt = prompt
     .replace(/\r?\n+/g, " | ")
     .replace(/"/g, "'")
@@ -247,9 +249,15 @@ export async function runAgentJsonPrompt(
       process.platform === "win32" ? ["/c", spec.bin, ...spec.args] : spec.args;
 
     const child = spawn(command, args, {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [spec.useStdin ? "pipe" : "ignore", "pipe", "pipe"],
       windowsHide: true
     });
+
+    if (spec.useStdin && child.stdin) {
+      child.stdin.on("error", () => {});
+      child.stdin.write(prompt);
+      child.stdin.end();
+    }
 
     let stdout = "";
     let settled = false;
@@ -266,7 +274,7 @@ export async function runAgentJsonPrompt(
       }
     }, timeoutMs);
 
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout?.on("data", (chunk: Buffer) => {
       stdout += chunk.toString("utf-8");
     });
 

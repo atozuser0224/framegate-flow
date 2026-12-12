@@ -1375,6 +1375,7 @@ export function SceneNodeRenderer({
     <div
       ref={(el) => { hostRef.current = el; }}
       data-canvas-node-id={node.id}
+      data-visual-variant={node.visual?.variant}
       draggable={canDragChildNode}
       onDragStart={handleNodeDragStart}
       onDragEnd={handleNodeDragEnd}

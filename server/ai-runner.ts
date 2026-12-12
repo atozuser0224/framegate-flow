@@ -26,6 +26,11 @@ import {
 import { parseMotionPrompt } from "../shared/motion-prompt-parser.js";
 import { runAgentJsonPrompt } from "./agent-registry.js";
 import { mutateDocSerialized, writeDocAtomic } from "./doc-store.js";
+import {
+  buildDistinctCreativeFallbackTree,
+  compileCreativeScreenDocument,
+  designCreativeScreensWithAi
+} from "./creative-scene-compiler.js";
 import { lintFigmaDocument } from "./figma-linter.js";
 import {
   deleteNodeRecursiveInDoc,
@@ -1171,17 +1176,17 @@ async function synthesizePlanBlueprint(
   const aiPrompt = [
     ANTI_AI_SLOP_PROMPT_RULES,
     `Researched benchmark references: ${refContext}`,
-    "Design a COMPLETE, DETAILED multi-page Korean product architecture covering EVERY core page & workflow implied by the user plan (generate 4 to 7 distinct full-screen pages + per-screen modals; NEVER truncate to a 3-page toy summary).",
-    "Each screen MUST provide 4 concrete domain-specific items, 2 realistic KPI metrics, a distinct layoutKind ('chat_onboarding'|'workspace_editor'|'gallery_compare'|'audit_checklist'|'mobile_relay'|'ledger_split'), sidePanelTitle, sidePanelActionLabel, 3 sidePanelRows, and its own modal spec.",
+    "Design the COMPLETE Information Architecture & Page Flowchart (4 to 6 distinct Korean screens covering every core workflow in the user plan; NEVER collapse into 2-3 generic pages).",
+    "Keep JSON compact: omit deep boilerplate; just give projectName and for each screen: key, pageName, layoutKind ('chat_onboarding'|'workspace_editor'|'gallery_compare'|'audit_checklist'|'mobile_relay'|'ledger_split'), title, subtitle, features (3-4 crisp domain UI features/blocks), and modalTitle.",
     `User plan: ${cleanPlan}`,
     "Return ONLY one JSON object (no markdown):",
-    '{"projectName":"Short Grounded App Name","screens":[{"key":"page_key","pageName":"1. Screen Name","layoutKind":"workspace_editor","title":"Concise Heading","subtitle":"1-line concrete subtitle","searchPlaceholder":"Search placeholder","filterLabel":"Filter","primaryCtaLabel":"+ Create","kpis":[{"label":"Metric","value":"42","delta":"Status"},{"label":"Metric 2","value":"8/8","delta":"Verified"}],"items":[{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"}],"sidePanelTitle":"Inspector Title","sidePanelActionLabel":"Panel CTA","sidePanelRows":[{"label":"Field 1","value":"Value 1","note":"Context"},{"label":"Field 2","value":"Value 2","note":"Context"},{"label":"Field 3","value":"Value 3","note":"Context"}],"emptyMessage":"Empty state Korean text","loadingMessage":"Loading state Korean text","errorMessage":"Error state Korean text","modal":{"title":"Screen Modal Title","description":"1-line modal description","inputPlaceholder":"Input placeholder","submitLabel":"Submit"}}],"modal":{"title":"Modal Title","description":"1-line modal description","inputPlaceholder":"Input placeholder","submitLabel":"Submit"}}'
+    '{"projectName":"Short Grounded App Name","screens":[{"key":"screen_key","pageName":"1. Screen Name","layoutKind":"workspace_editor","title":"Concise Heading","subtitle":"1-line concrete Korean subtitle","features":["Feature 1","Feature 2","Feature 3","Feature 4"],"modalTitle":"Screen Modal Title"}]}'
   ].join("\n");
 
-  const { json, agentLabel } = await runAgentJsonPrompt(aiPrompt, 36000);
+  const { json, agentLabel } = await runAgentJsonPrompt(aiPrompt, 45000);
   const fallbackBp = synthesizeBlueprintFromPlan(cleanPlan);
   let chosenBp: WireframeBlueprint = fallbackBp;
-  let engine = `${agentLabel} (Wireframe Planner)`;
+  let engine = `${agentLabel} (Flow & UI Architect)`;
 
   if (
     json &&
@@ -1195,14 +1200,27 @@ async function synthesizePlanBlueprint(
       .map((s, idx) => {
         const fbScreen = fallbackBp.screens[idx] ?? fallbackBp.screens[idx % fallbackBp.screens.length];
         const rawKpis = Array.isArray(s.kpis) ? s.kpis : fbScreen.kpis;
-        const rawItems = Array.isArray(s.items) ? s.items : fbScreen.items;
+        const rawItems = Array.isArray(s.features)
+          ? s.features
+          : Array.isArray(s.items)
+            ? s.items
+            : fbScreen.items;
         const rawSideRows = Array.isArray(s.sidePanelRows) ? s.sidePanelRows : fbScreen.sidePanelRows ?? [];
         const rawKind = typeof s.layoutKind === "string" ? (s.layoutKind as ScreenLayoutKind) : undefined;
+        const modalTitleStr = typeof s.modalTitle === "string" && s.modalTitle.trim() ? s.modalTitle.trim() : undefined;
         const sm = (s.modal && typeof s.modal === "object" ? s.modal : null) as Record<string, unknown> | null;
 
         const cleanItems = rawItems
           .slice(0, 5)
           .map((it: unknown, iIdx: number) => {
+            if (typeof it === "string") {
+              const title = it.trim() && !bannedLeakRe.test(it) ? it.trim() : fbScreen.items[iIdx]?.title ?? it.trim();
+              return {
+                title: title || `기능 ${iIdx + 1}`,
+                badge: fbScreen.items[iIdx]?.badge ?? "핵심",
+                rowActionLabel: fbScreen.items[iIdx]?.rowActionLabel ?? "열기"
+              };
+            }
             const io = (it && typeof it === "object" ? it : {}) as Record<string, unknown>;
             const fbi = fbScreen.items[iIdx] ?? fbScreen.items[0];
             const rawTitle = typeof io.title === "string" ? io.title.trim() : "";
@@ -1294,9 +1312,18 @@ async function synthesizePlanBlueprint(
                   submitLabel: typeof sm.submitLabel === "string" && sm.submitLabel.trim() ? sm.submitLabel.trim() : fbScreen.modal?.submitLabel ?? "확인"
                 }
               }
-            : fbScreen.modal
-              ? { modal: fbScreen.modal }
-              : {})
+            : modalTitleStr
+              ? {
+                  modal: {
+                    title: modalTitleStr,
+                    description: `${modalTitleStr} 작업을 입력하고 화면에 반영합니다.`,
+                    inputPlaceholder: `${modalTitleStr} 내용 입력...`,
+                    submitLabel: "반영"
+                  }
+                }
+              : fbScreen.modal
+                ? { modal: fbScreen.modal }
+                : {})
         };
       });
 
@@ -1394,21 +1421,44 @@ export async function compileFlowchartToWireframe(): Promise<{
   doc: FigmaDocument;
   summary: string;
 }> {
+  const preDoc = await mutateDocSerialized((d) => d);
+  const flowchart = preDoc.flowchart;
+  if (!flowchart || flowchart.nodes.length === 0) {
+    throw new Error("와이어프레임으로 변환할 흐름도 노드가 없습니다.");
+  }
+
+  const creative = await designCreativeScreensWithAi(flowchart);
+
   const nextDoc = await mutateDocSerialized((prevDoc) => {
     const prevSnapshot = JSON.parse(JSON.stringify(prevDoc)) as FigmaDocument;
-    const flowchart = prevDoc.flowchart;
-    if (!flowchart || flowchart.nodes.length === 0) {
-      throw new Error("와이어프레임으로 변환할 흐름도 노드가 없습니다.");
+    const latestFlowchart = prevDoc.flowchart ?? flowchart;
+    let next = compileCreativeScreenDocument(
+      latestFlowchart.projectName,
+      creative.screens,
+      latestFlowchart,
+      prevDoc
+    );
+    if (!lintFigmaDocument(next).passed) {
+      const fbScreens = latestFlowchart.nodes
+        .slice(0, 8)
+        .map((n, i) =>
+          buildDistinctCreativeFallbackTree(n, latestFlowchart.nodes, i, latestFlowchart.projectName)
+        );
+      next = compileCreativeScreenDocument(
+        latestFlowchart.projectName,
+        fbScreens,
+        latestFlowchart,
+        prevDoc
+      );
     }
-    const next = buildWireframeFromFlowchart(flowchart, prevDoc);
     const now = new Date().toISOString();
-    const summary = `확정된 흐름도(${flowchart.nodes.length}개 화면)를 바탕으로 1280×800 풀스크린 와이어프레임과 전환 흐름을 모두 짰어요. 캔버스·채팅에서 구조를 수정한 뒤 '실제 프로덕션 UI 생성'을 눌러 완성하세요!`;
+    const summary = `[${creative.engine}] 확정된 흐름도(${latestFlowchart.nodes.length}개 화면)를 바탕으로 화면 성격에 맞춘 1280×800 자유 레이아웃 와이어프레임을 구성했어요. 캔버스·채팅에서 수정한 뒤 '실제 프로덕션 UI 생성'을 눌러 완성하세요!`;
     next.chatHistory = [
       ...(prevDoc.chatHistory ?? []),
       {
         id: `chat-wf-${Date.now().toString(36)}`,
         role: "assistant",
-        text: `[Flowchart → Wireframe] ${summary}`,
+        text: summary,
         stage: "wireframe",
         createdAt: now
       }
@@ -1417,7 +1467,7 @@ export async function compileFlowchartToWireframe(): Promise<{
     return next;
   });
 
-  const summary = `확정된 흐름도(${nextDoc.pages.length}개 페이지)를 바탕으로 와이어프레임 구조를 생성했어요.`;
+  const summary = `확정된 흐름도(${nextDoc.pages.length}개 페이지)를 바탕으로 화면별 맞춤 와이어프레임을 생성했어요.`;
   return { doc: nextDoc, summary };
 }
 
@@ -1579,16 +1629,33 @@ export async function generateWireframeFromPlan(
   options?: { skipChatAppend?: boolean }
 ): Promise<{ doc: FigmaDocument; engine: string; summary: string }> {
   const cleanPlan = planPrompt.trim();
-  const { blueprint: chosenBp, engine } = await synthesizePlanBlueprint(cleanPlan);
-  const summary = `기획을 바탕으로 ${chosenBp.screens.length}개 화면(${chosenBp.screens.map((s) => s.pageName).join(" · ")})과 입력 모달 와이어프레임 그래프를 먼저 설계했어요. 흐름을 확인한 뒤 '디자인·레퍼런스 입히기'를 눌러 스타일을 입혀보세요!`;
+  const { blueprint: chosenBp, engine: bpEngine } = await synthesizePlanBlueprint(cleanPlan);
+  const summary = `기획을 바탕으로 ${chosenBp.screens.length}개 화면(${chosenBp.screens.map((s) => s.pageName).join(" · ")})을 각 화면 역할에 맞는 자유 레이아웃으로 설계했어요.`;
   const flowchart = blueprintToFlowchart(chosenBp, cleanPlan, summary);
+  const creative = await designCreativeScreensWithAi(flowchart);
+  const engine = creative.engine || bpEngine;
 
   const nextDoc = await mutateDocSerialized((prevDoc) => {
     const prevSnapshot = JSON.parse(JSON.stringify(prevDoc)) as FigmaDocument;
-    const next = buildWireframeDocFromBlueprint(chosenBp, {
-      ...prevDoc,
-      flowchart
-    });
+    let next = compileCreativeScreenDocument(
+      flowchart.projectName,
+      creative.screens,
+      flowchart,
+      prevDoc
+    );
+    if (!lintFigmaDocument(next).passed) {
+      const fbScreens = flowchart.nodes
+        .slice(0, 8)
+        .map((n, i) =>
+          buildDistinctCreativeFallbackTree(n, flowchart.nodes, i, flowchart.projectName)
+        );
+      next = compileCreativeScreenDocument(
+        flowchart.projectName,
+        fbScreens,
+        flowchart,
+        prevDoc
+      );
+    }
     const now = new Date().toISOString();
     next.chatHistory = options?.skipChatAppend
       ? [...(prevDoc.chatHistory ?? [])]
