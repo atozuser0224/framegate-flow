@@ -688,31 +688,6 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
 
   return (
     <main className="flex-1 relative overflow-hidden figma-dot-grid select-none">
-      {/* 패널이 접혀 있을 때만 상단 좌측 빠른 복원 알약 표시 (모바일 전용 UI에서는 하단 탭 사용) */}
-      {!mobileMode && (!moodboardOpen || !blocksOpen) && (
-        <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
-          {!moodboardOpen && (
-            <button
-              type="button"
-              onClick={toggleMoodboardOpen}
-              className="h-8 px-2.5 rounded-lg bg-[#2C2C2C]/95 hover:bg-[#383838] border border-[#3E3E3E] text-xs font-medium text-white shadow-lg flex items-center gap-1.5 cursor-pointer"
-            >
-              <Palette className="w-3.5 h-3.5 text-[#0D99FF]" />
-              <span>AI 시안 제안 ({doc?.references.length ?? 0})</span>
-            </button>
-          )}
-          {!blocksOpen && (
-            <button
-              type="button"
-              onClick={toggleBlocksOpen}
-              className="h-8 px-2.5 rounded-lg bg-[#2C2C2C]/95 hover:bg-[#10B981]/20 border border-[#10B981]/45 text-xs font-medium text-[#6EE7B7] shadow-lg flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>🧩 디자인 블록 조립</span>
-            </button>
-          )}
-        </div>
-      )}
-
       {/* 1단계 와이어프레임 배너: 먼저 구조를 검토하고 클릭 한 번으로 디자인 스타일 입히기 */}
       {doc?.workspaceStage === "wireframe" && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#0F172A]/95 border border-[#38BDF8]/60 shadow-2xl flex items-center gap-3">
@@ -795,12 +770,12 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
         </div>
       )}
 
-      {/* 플로우 이동 · 주변 정돈 피드백 토스트 (아트보드 상단 가리지 않도록 하단 중앙 배치) */}
+      {/* 플로우 이동 · 주변 정돈 피드백 토스트 (하단 줌 도크·채팅과 겹치지 않도록 상단 중앙 분리) */}
       {toastMessage && (
         <div
           className={`absolute ${
-            pendingBlockPromptNodeId ? "bottom-36" : "bottom-14"
-          } left-1/2 -translate-x-1/2 z-30 max-w-[460px] px-3.5 py-2 rounded-full bg-[#232327]/95 backdrop-blur-md border border-[#0D99FF]/70 text-xs font-medium text-white shadow-xl pointer-events-none truncate`}
+            doc?.workspaceStage === "wireframe" ? "top-14" : "top-3"
+          } left-1/2 -translate-x-1/2 z-40 max-w-[460px] px-3.5 py-1.5 rounded-full bg-[#232327]/95 backdrop-blur-md border border-[#0D99FF]/70 text-xs font-medium text-white shadow-xl pointer-events-none truncate`}
         >
           {toastMessage}
         </div>

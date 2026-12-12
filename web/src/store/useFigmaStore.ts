@@ -519,7 +519,12 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
 
   viewportPreset: initialLocalPrefs.viewportPreset ?? "desktop",
   layersOpen: initialLocalPrefs.layersOpen ?? false,
-  moodboardOpen: initialLocalPrefs.moodboardOpen ?? true,
+  moodboardOpen:
+    typeof window !== "undefined" &&
+    window.innerWidth < 1760 &&
+    (initialLocalPrefs.inspectorOpen ?? true)
+      ? false
+      : initialLocalPrefs.moodboardOpen ?? false,
   inspectorOpen: initialLocalPrefs.inspectorOpen ?? true,
   blocksOpen: initialLocalPrefs.blocksOpen ?? false,
   draggingBlockId: null,
@@ -607,7 +612,11 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
             lintReport: msg.lintReport,
             selectedNodeId: nextSelected,
             chatMentions: nextMentions,
-            ...(enteredCanvasFromEmpty ? { moodboardOpen: true } : {}),
+            ...(enteredCanvasFromEmpty
+              ? typeof window !== "undefined" && window.innerWidth < 1760
+                ? { moodboardOpen: true, inspectorOpen: false }
+                : { moodboardOpen: true }
+              : {}),
             ...(sp
               ? {
                   ...(sp.flowNavigateMode !== undefined
@@ -1401,19 +1410,33 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
   toggleMoodboardOpen: () => {
     const next = !get().moodboardOpen;
     const patch: Partial<StudioPrefs> = { moodboardOpen: next };
-    const isNarrow = typeof window !== "undefined" && window.innerWidth < 1560;
-    if (next && isNarrow && get().blocksOpen) {
-      patch.blocksOpen = false;
-      set({ moodboardOpen: next, blocksOpen: false });
-    } else {
-      set({ moodboardOpen: next });
+    const isNarrowRight = typeof window !== "undefined" && window.innerWidth < 1760;
+    const isNarrowLeft = typeof window !== "undefined" && window.innerWidth < 1560;
+    if (next && isNarrowRight && get().inspectorOpen) {
+      patch.inspectorOpen = false;
     }
+    if (next && isNarrowLeft && get().blocksOpen) {
+      patch.blocksOpen = false;
+    }
+    set({
+      moodboardOpen: next,
+      ...(patch.inspectorOpen === false ? { inspectorOpen: false } : {}),
+      ...(patch.blocksOpen === false ? { blocksOpen: false } : {})
+    });
     sendOrQueuePrefs(patch);
   },
   toggleInspectorOpen: () => {
     const next = !get().inspectorOpen;
-    set({ inspectorOpen: next });
-    sendOrQueuePrefs({ inspectorOpen: next });
+    const patch: Partial<StudioPrefs> = { inspectorOpen: next };
+    const isNarrowRight = typeof window !== "undefined" && window.innerWidth < 1760;
+    if (next && isNarrowRight && get().moodboardOpen) {
+      patch.moodboardOpen = false;
+    }
+    set({
+      inspectorOpen: next,
+      ...(patch.moodboardOpen === false ? { moodboardOpen: false } : {})
+    });
+    sendOrQueuePrefs(patch);
   },
   toggleBlocksOpen: () => {
     const next = !get().blocksOpen;

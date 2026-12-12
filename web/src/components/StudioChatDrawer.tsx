@@ -74,13 +74,13 @@ export function StudioChatDrawer() {
 
   const rightPx = Math.min(
     typeof window !== "undefined" ? Math.max(16, window.innerWidth - 410) : 600,
-    (inspectorOpen ? 280 : 0) + (moodboardOpen ? 292 : 0) + 16
+    (inspectorOpen ? 300 : 0) + (moodboardOpen ? 300 : 0) + 16
   );
 
   return (
     <section
       style={{ right: rightPx }}
-      className="fixed bottom-14 z-40 w-[370px] max-h-[460px] bg-[#2C2C2C]/95 backdrop-blur-md border border-[#A259FF]/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-[right] duration-150"
+      className="fixed bottom-16 z-40 w-[360px] max-h-[440px] bg-[#2C2C2C]/95 backdrop-blur-md border border-[#A259FF]/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-[right] duration-150"
     >
       <div className="px-4 py-2.5 border-b border-[#3E3E3E] flex items-center justify-between bg-[#252528]">
         <div className="flex items-center gap-2">

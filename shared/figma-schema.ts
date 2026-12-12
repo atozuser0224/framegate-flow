@@ -199,7 +199,7 @@ export interface AIRequestItem {
   createdAt: string;
 }
 
-export type ProjectTemplateId = "devops" | "saas-crm" | "blank";
+export type ProjectTemplateId = "devops" | "saas-crm" | "blank" | "framegate-self";
 
 export type ViewportPreset = "desktop" | "tablet" | "mobile";
 

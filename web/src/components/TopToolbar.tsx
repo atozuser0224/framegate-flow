@@ -324,6 +324,7 @@ export function TopToolbar() {
                 <div className="text-[10px] text-[#9CA3AF] font-semibold">샘플 템플릿 열기</div>
                 {(
                   [
+                    { id: "framegate-self", label: "내 UI 자기개선 (FrameGate)" },
                     { id: "devops", label: "DevOps Control Plane" },
                     { id: "saas-crm", label: "SaaS CRM Pipeline" },
                     { id: "blank", label: "빈 2화면 스타터" }

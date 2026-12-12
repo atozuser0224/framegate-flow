@@ -10,6 +10,7 @@ import {
   GitBranch,
   Loader2,
   Lock,
+  Palette,
   Play,
   RefreshCw,
   Send,
@@ -38,6 +39,9 @@ export function RightInspector() {
   const lintReport = useFigmaStore((s) => s.lintReport);
   const selectedNodeId = useFigmaStore((s) => s.selectedNodeId);
   const inspectorOpen = useFigmaStore((s) => s.inspectorOpen);
+  const moodboardOpen = useFigmaStore((s) => s.moodboardOpen);
+  const toggleInspectorOpen = useFigmaStore((s) => s.toggleInspectorOpen);
+  const toggleMoodboardOpen = useFigmaStore((s) => s.toggleMoodboardOpen);
   const aiJobStatus = useFigmaStore((s) => s.aiJobStatus);
   const nodeSuggestions = useFigmaStore((s) => s.nodeSuggestions);
   const loadingSuggestionsFor = useFigmaStore((s) => s.loadingSuggestionsFor);
@@ -152,7 +156,42 @@ export function RightInspector() {
   };
 
   return (
-    <aside className="w-[280px] shrink-0 bg-[#2C2C2C] border-l border-[#3E3E3E] flex flex-col overflow-hidden select-none">
+    <aside className="w-[300px] shrink-0 bg-[#2C2C2C] border-l border-[#3E3E3E] flex flex-col overflow-hidden select-none">
+      {/* 통합 우측 레일 탭 스위처 */}
+      <div className="px-2.5 pt-2 pb-1.5 border-b border-[#3E3E3E] bg-[#252528] flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          data-testid="right-rail-tab-inspector"
+          className="flex-1 h-7 rounded-md bg-[#0D99FF] text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-default shadow-xs"
+        >
+          <Sliders className="w-3 h-3" />
+          <span>속성 · AI수정</span>
+        </button>
+        <button
+          type="button"
+          data-testid="right-rail-tab-proposals"
+          onClick={() => {
+            if (!moodboardOpen) toggleMoodboardOpen();
+          }}
+          className={`flex-1 h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+            moodboardOpen
+              ? "bg-[#383838] text-white"
+              : "text-[#9CA3AF] hover:text-white hover:bg-[#323236]"
+          }`}
+        >
+          <Palette className="w-3 h-3 text-[#0D99FF]" />
+          <span>시안 {doc?.references.length ?? 0}종</span>
+        </button>
+        <button
+          type="button"
+          onClick={toggleInspectorOpen}
+          title="패널 접기"
+          className="p-1.5 rounded-md text-[#9CA3AF] hover:text-white hover:bg-[#383838] cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
       <div className="flex-1 overflow-y-auto divide-y divide-[#3E3E3E]">
         {/* 1. 개별 컴포넌트 선택기 & AI 수정 잠금 + 모션 */}
         <div className="p-3 space-y-2">

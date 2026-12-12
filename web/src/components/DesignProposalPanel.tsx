@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Globe, Loader2, Palette, Plus, X } from "lucide-react";
+import { Check, Globe, Loader2, Palette, Plus, Sliders, X } from "lucide-react";
 import {
   resolveTokenValue,
   type ReferenceCard,
@@ -137,6 +137,8 @@ export function DesignProposalPanel() {
   const chatProgress = useFigmaStore((s) => s.chatProgress);
 
   const toggleMoodboardOpen = useFigmaStore((s) => s.toggleMoodboardOpen);
+  const toggleInspectorOpen = useFigmaStore((s) => s.toggleInspectorOpen);
+  const inspectorOpen = useFigmaStore((s) => s.inspectorOpen);
   const applyThemeMode = useFigmaStore((s) => s.applyThemeMode);
   const extractUrlReference = useFigmaStore((s) => s.extractUrlReference);
   const generateAiReferences = useFigmaStore((s) => s.generateAiReferences);
@@ -172,33 +174,49 @@ export function DesignProposalPanel() {
   return (
     <aside
       data-proposal-panel="true"
-      className="w-[292px] shrink-0 bg-[#252527] border-l border-[#3E3E3E] flex flex-col select-none"
+      className="w-[300px] shrink-0 bg-[#252527] border-l border-[#3E3E3E] flex flex-col select-none"
     >
+      {/* 통합 우측 레일 탭 스위처 */}
+      <div className="px-2.5 pt-2 pb-1.5 border-b border-[#3E3E3E] bg-[#222225] flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="right-rail-tab-inspector"
+          onClick={() => {
+            if (!inspectorOpen) toggleInspectorOpen();
+          }}
+          className={`flex-1 h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+            inspectorOpen
+              ? "bg-[#383838] text-white"
+              : "text-[#9CA3AF] hover:text-white hover:bg-[#2E2E32]"
+          }`}
+        >
+          <Sliders className="w-3 h-3" />
+          <span>속성 · AI수정</span>
+        </button>
+        <button
+          type="button"
+          data-testid="right-rail-tab-proposals"
+          className="flex-1 h-7 rounded-md bg-[#0D99FF] text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-default shadow-xs"
+        >
+          <Palette className="w-3 h-3" />
+          <span>시안 {doc.references.length}종</span>
+        </button>
+        <button
+          type="button"
+          onClick={toggleMoodboardOpen}
+          title="패널 접기"
+          className="p-1.5 rounded-md text-[#9CA3AF] hover:text-white hover:bg-[#383838] cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
       {/* 헤더 */}
-      <div className="px-3.5 py-2.5 border-b border-[#3E3E3E] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Palette className="w-4 h-4 text-[#0D99FF] shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate">
-              AI 시안 제안
-            </div>
-            <div className="text-[10px] text-[#9CA3AF] truncate">
-              클릭해 캔버스 비교 · 추가 제안 요청
-            </div>
+      <div className="px-3.5 py-2 border-b border-[#3E3E3E]/70 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold text-white truncate">
+            AI 시안 제안 · 클릭 비교
           </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="px-1.5 py-0.5 rounded bg-[#383838] text-[10px] font-medium text-[#D4D4D8]">
-            {doc.references.length}종
-          </span>
-          <button
-            type="button"
-            onClick={toggleMoodboardOpen}
-            title="시안 제안 패널 접기"
-            className="p-1 rounded text-[#9CA3AF] hover:text-white hover:bg-[#383838] cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
         </div>
       </div>
 

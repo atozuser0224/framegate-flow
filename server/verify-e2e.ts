@@ -432,6 +432,12 @@ async function runTests() {
   assert.ok(styledDoc.references.length >= 2);
   assert.equal(lintFigmaDocument(styledDoc).passed, true);
 
+  // 4g. FrameGate 자기개선 UI 템플릿('framegate-self') 8대 Lint 통과 검증
+  const selfDoc = createTemplateDocument("framegate-self");
+  const selfLint = lintFigmaDocument(selfDoc);
+  assert.equal(selfLint.passed, true, "framegate-self 템플릿도 8대 Lint를 통과해야 합니다");
+  assert.equal(selfLint.passedRules, 8);
+
   // Phase 5 TSX 검증을 위해 이전 FLIP_IN 패치 상태 복원
   writeDocAtomic(docBeforeChatTest);
 
