@@ -61,26 +61,49 @@ export function computeGraphLayoutPositions(
     }
   }
 
-  // 컬럼별로 그룹화 (깊이 상한 없이 N컬럼 확장)
+  // 컬럼별로 그룹화 (보조 컬럼은 최대 2행마다 다음 컬럼으로 줄바꿈해 5~7페이지도 한눈에 정렬)
   const columns = new Map<number, string[]>();
+  const rawCols = new Map<number, string[]>();
   for (const sid of screenRoots) {
     const col = Math.max(0, rootDepth.get(sid) ?? 0);
-    const list = columns.get(col) ?? [];
+    const list = rawCols.get(col) ?? [];
     list.push(sid);
-    columns.set(col, list);
+    rawCols.set(col, list);
+  }
+  let nextColCursor = 0;
+  for (const rawColIdx of Array.from(rawCols.keys()).sort((a, b) => a - b)) {
+    const ids = rawCols.get(rawColIdx) ?? [];
+    if (rawColIdx === 0 || ids.length <= 2) {
+      columns.set(nextColCursor, ids);
+      nextColCursor += 1;
+    } else {
+      for (let i = 0; i < ids.length; i += 2) {
+        columns.set(nextColCursor, ids.slice(i, i + 2));
+        nextColCursor += 1;
+      }
+    }
   }
 
   const positions: Record<string, { x: number; y: number }> = {};
-  const colXGap = 280;
+  const colXGapWithModal = 580;
+  const colXGapPlain = 280;
   const rowYGap = 140;
   let curX = 40;
   let maxColBottom = 40;
+
+  const modalOwnerSet = new Set<string>();
+  for (const page of doc.pages) {
+    const hasModal = page.rootNodeIds.some((id) => doc.nodes[id]?.type === "MODAL");
+    const firstScreen = page.rootNodeIds.find((id) => doc.nodes[id]?.type !== "MODAL");
+    if (hasModal && firstScreen) modalOwnerSet.add(firstScreen);
+  }
 
   const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
   for (const colIdx of sortedCols) {
     const ids = columns.get(colIdx) ?? [];
     let curY = 40;
     let maxColWidth = 0;
+    let colHasRightModal = false;
 
     for (const id of ids) {
       const node = doc.nodes[id];
@@ -89,11 +112,12 @@ export function computeGraphLayoutPositions(
       positions[id] = { x: curX, y: curY };
       curY += h + rowYGap;
       if (w > maxColWidth) maxColWidth = w;
+      if (colIdx > 0 && modalOwnerSet.has(id)) colHasRightModal = true;
     }
     if (colIdx === 0) {
       maxColBottom = curY;
     }
-    curX += maxColWidth + colXGap;
+    curX += maxColWidth + (colHasRightModal ? colXGapWithModal : colXGapPlain);
   }
 
   const modalOwners = new Map<string, string>();

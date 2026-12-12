@@ -688,24 +688,25 @@ export function FigmaCanvas({ mobileMode = false }: { mobileMode?: boolean } = {
 
   return (
     <main className="flex-1 relative overflow-hidden figma-dot-grid select-none">
-      {/* 1단계 와이어프레임 배너: 먼저 구조를 검토하고 클릭 한 번으로 디자인 스타일 입히기 */}
+      {/* 2단계 와이어프레임 배너: 흐름도 기반으로 짠 구조를 수정한 뒤 실제 프로덕션 UI로 완성 */}
       {doc?.workspaceStage === "wireframe" && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#0F172A]/95 border border-[#38BDF8]/60 shadow-2xl flex items-center gap-3">
           <span className="text-xs font-medium text-[#E2E8F0] whitespace-nowrap">
-            📐 <strong className="text-[#38BDF8]">1단계 · 와이어프레임 구조</strong> 먼저 생성됨
+            📐 <strong className="text-[#38BDF8]">② 와이어프레임 수정 단계</strong> · 구조·버튼을 손본 뒤 프로덕션을 뽑으세요
           </span>
           <button
             type="button"
+            data-testid="complete-production-btn"
             disabled={chatProgress.status === "generating"}
             onClick={() => applyDesignSkin()}
-            className="h-7 px-3 rounded-lg bg-gradient-to-r from-[#A259FF] to-[#0D99FF] hover:opacity-95 disabled:opacity-50 text-[11px] font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="h-7 px-3 rounded-lg bg-[#10B981] hover:bg-[#059669] disabled:opacity-50 text-[11px] font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {chatProgress.status === "generating" ? (
               <Loader2 className="w-3 h-3 animate-spin" />
             ) : (
               <Sparkles className="w-3 h-3" />
             )}
-            <span>2단계: AI 디자인·레퍼런스 입히기</span>
+            <span>③ 실제 프로덕션 UI 생성 →</span>
           </button>
         </div>
       )}

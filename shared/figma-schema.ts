@@ -336,7 +336,39 @@ export interface LintReport {
   checkedAt: string;
 }
 
-export type WorkspaceStage = "chat_onboarding" | "wireframe" | "styled_design";
+export type WorkspaceStage =
+  | "chat_onboarding"
+  | "flowchart"
+  | "wireframe"
+  | "styled_design";
+
+export type FlowchartLayoutKind =
+  | "chat_onboarding"
+  | "workspace_editor"
+  | "gallery_compare"
+  | "audit_checklist"
+  | "mobile_relay"
+  | "ledger_split";
+
+export interface FlowchartNodeSpec {
+  id: string;
+  pageName: string;
+  roleSummary: string;
+  layoutKind: FlowchartLayoutKind;
+  features: string[];
+  modalTitle?: string;
+  nextIds: string[];
+  entryPoint?: boolean;
+  position?: { x: number; y: number };
+}
+
+export interface FlowchartSpec {
+  projectName: string;
+  planPrompt: string;
+  summary: string;
+  nodes: FlowchartNodeSpec[];
+  updatedAt: string;
+}
 
 export interface ChatPromptOption {
   id: string;
@@ -372,6 +404,7 @@ export interface FigmaDocument {
   version: string;
   projectName: string;
   workspaceStage?: WorkspaceStage;
+  flowchart?: FlowchartSpec;
   designInterview?: DesignInterviewState;
   chatHistory?: ChatMessage[];
   activePageId: string;
@@ -496,6 +529,8 @@ export type WSClientMessage =
     }
   | { type: "SAVE_STUDIO_PREFS"; patch: Partial<StudioPrefs> }
   | { type: "APPLY_DESIGN_SKIN"; stylePrompt?: string }
+  | { type: "UPDATE_FLOWCHART"; flowchart: FlowchartSpec }
+  | { type: "BUILD_WIREFRAME_FROM_FLOWCHART" }
   | { type: "START_NEW_CHAT_PROJECT" }
   | { type: "SET_WORKSPACE_STAGE"; stage: WorkspaceStage }
   | {

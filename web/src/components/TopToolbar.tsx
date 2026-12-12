@@ -83,6 +83,12 @@ export function TopToolbar() {
   const setPreviewState = useFigmaStore((s) => s.setPreviewState);
   const setExportModalOpen = useFigmaStore((s) => s.setExportModalOpen);
   const setMobileConnectModalOpen = useFigmaStore((s) => s.setMobileConnectModalOpen);
+  const setWorkspaceStage = useFigmaStore((s) => s.setWorkspaceStage);
+  const buildWireframeFromFlowchart = useFigmaStore(
+    (s) => s.buildWireframeFromFlowchart
+  );
+  const applyDesignSkin = useFigmaStore((s) => s.applyDesignSkin);
+  const currentStage = doc?.workspaceStage ?? "styled_design";
 
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -145,112 +151,174 @@ export function TopToolbar() {
         </div>
       </div>
 
-      {/* 중앙: 핵심 플로우 컨트롤 + 테마 + 4대 상태 */}
+      {/* 중앙: 3단계 파이프라인 + 플로우 컨트롤 + 테마 + 4대 상태 */}
       <div className="flex items-center gap-2 shrink-0">
-        <div className="flex items-center gap-1">
-          {pageHistory.length > 0 && (
+        {doc && currentStage !== "chat_onboarding" && (
+          <div
+            data-testid="workspace-stage-stepper"
+            className="flex items-center bg-[#1E1E1E] p-0.5 rounded-md border border-[#3E3E3E] gap-0.5"
+          >
             <button
               type="button"
-              onClick={goBackPage}
-              title="이전 화면으로 돌아가기"
-              className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+              disabled={!doc.flowchart}
+              onClick={() => setWorkspaceStage("flowchart")}
+              title="1단계: 화면 흐름도 추가·삭제·연결 편집"
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-35 ${
+                currentStage === "flowchart"
+                  ? "bg-[#A259FF] text-white"
+                  : "text-[#9CA3AF] hover:text-white"
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>뒤로</span>
+              ① 흐름도
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                if (doc.pages.length === 0 && doc.flowchart) {
+                  buildWireframeFromFlowchart();
+                } else {
+                  setWorkspaceStage("wireframe");
+                }
+              }}
+              title="2단계: 흐름도 기반 와이어프레임 구조 수정"
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                currentStage === "wireframe"
+                  ? "bg-[#0D99FF] text-white"
+                  : "text-[#9CA3AF] hover:text-white"
+              }`}
+            >
+              ② 와이어프레임
+            </button>
+            <button
+              type="button"
+              disabled={doc.pages.length === 0}
+              onClick={() => {
+                if (currentStage === "wireframe") {
+                  applyDesignSkin();
+                } else {
+                  setWorkspaceStage("styled_design");
+                }
+              }}
+              title="3단계: 토큰·시안 입혀 실제 프로덕션 UI 완성"
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-35 ${
+                currentStage === "styled_design"
+                  ? "bg-[#10B981] text-white"
+                  : "text-[#9CA3AF] hover:text-white"
+              }`}
+            >
+              ③ 프로덕션
+            </button>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={fitGraphOverview}
-            title="전체 화면 그래프 맞춤 보기"
-            className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
-          >
-            <Maximize2 className="w-3.5 h-3.5 text-[#0D99FF]" />
-            <span>전체</span>
-          </button>
+        {currentStage !== "flowchart" && (
+          <>
+            <div className="flex items-center gap-1">
+              {pageHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={goBackPage}
+                  title="이전 화면으로 돌아가기"
+                  className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>뒤로</span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={autoArrangeGraph}
-            title="그래프 겹침 없이 자동 정렬"
-            className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
-          >
-            <GitBranch className="w-3.5 h-3.5 text-[#10B981]" />
-            <span>정렬</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="flow-walkthrough-btn"
-            onClick={() => toggleFlowWalkthrough()}
-            title="UI 흐름을 단계별로 따라가며 버튼을 눌러보고 맘에 안 드는 파트를 바로 수정합니다"
-            className={`h-7 px-2 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-              flowWalkthroughOpen
-                ? "bg-[#0D99FF] border-[#0D99FF] text-white shadow-sm"
-                : "bg-[#383838] hover:bg-[#444444] border-[#3E3E3E] text-[#E4E4E7]"
-            }`}
-          >
-            <Route className="w-3 h-3" />
-            <span>흐름 따라가기</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAutoHarmonize(!autoHarmonize)}
-            title="버튼·카드를 옮기거나 크기 조절 시 AI가 주변 배치와 여백을 자동으로 다듬습니다"
-            className={`h-7 px-2 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-              autoHarmonize
-                ? "bg-[#10B981]/15 border-[#10B981]/50 text-[#6EE7B7]"
-                : "bg-[#1E1E1E] border-[#3E3E3E] text-[#9CA3AF] hover:text-white"
-            }`}
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>{autoHarmonize ? "정돈 ON" : "수동"}</span>
-          </button>
-        </div>
-
-        <div
-          title="테마 룩 전환"
-          className="flex items-center gap-1 bg-[#383838] border border-[#3E3E3E] rounded-md px-2 py-1"
-        >
-          <Palette className="w-3.5 h-3.5 text-[#A259FF] shrink-0" />
-          <select
-            value={doc?.activeThemeModeId ?? ""}
-            onChange={(e) => applyThemeMode(e.target.value)}
-            className="bg-transparent text-[11px] font-medium text-white focus:outline-none cursor-pointer max-w-[92px]"
-          >
-            {(doc?.themeModes ?? []).map((mode) => (
-              <option
-                key={mode.modeId}
-                value={mode.modeId}
-                className="bg-[#2C2C2C] text-white"
-              >
-                {mode.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-md border border-[#3E3E3E] gap-0.5">
-          {PREVIEW_STATES.map((st) => {
-            const active = (doc?.previewState ?? "normal") === st.id;
-            return (
               <button
-                key={st.id}
                 type="button"
-                onClick={() => setPreviewState(st.id)}
-                className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? "bg-[#383838] text-white border border-[#0D99FF]/60"
-                    : "text-[#9CA3AF] hover:text-white"
+                onClick={fitGraphOverview}
+                title="전체 화면 그래프 맞춤 보기"
+                className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-[#0D99FF]" />
+                <span>전체</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={autoArrangeGraph}
+                title="그래프 겹침 없이 자동 정렬"
+                className="h-7 px-2 rounded-md bg-[#383838] hover:bg-[#444444] border border-[#3E3E3E] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+              >
+                <GitBranch className="w-3.5 h-3.5 text-[#10B981]" />
+                <span>정렬</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="flow-walkthrough-btn"
+                onClick={() => toggleFlowWalkthrough()}
+                title="UI 흐름을 단계별로 따라가며 버튼을 눌러보고 맘에 안 드는 파트를 바로 수정합니다"
+                className={`h-7 px-2 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+                  flowWalkthroughOpen
+                    ? "bg-[#0D99FF] border-[#0D99FF] text-white shadow-sm"
+                    : "bg-[#383838] hover:bg-[#444444] border-[#3E3E3E] text-[#E4E4E7]"
                 }`}
               >
-                {st.label}
+                <Route className="w-3 h-3" />
+                <span>흐름 따라가기</span>
               </button>
-            );
-          })}
-        </div>
+
+              <button
+                type="button"
+                onClick={() => setAutoHarmonize(!autoHarmonize)}
+                title="버튼·카드를 옮기거나 크기 조절 시 AI가 주변 배치와 여백을 자동으로 다듬습니다"
+                className={`h-7 px-2 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+                  autoHarmonize
+                    ? "bg-[#10B981]/15 border-[#10B981]/50 text-[#6EE7B7]"
+                    : "bg-[#1E1E1E] border-[#3E3E3E] text-[#9CA3AF] hover:text-white"
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{autoHarmonize ? "정돈 ON" : "수동"}</span>
+              </button>
+            </div>
+
+            <div
+              title="테마 룩 전환"
+              className="flex items-center gap-1 bg-[#383838] border border-[#3E3E3E] rounded-md px-2 py-1"
+            >
+              <Palette className="w-3.5 h-3.5 text-[#A259FF] shrink-0" />
+              <select
+                value={doc?.activeThemeModeId ?? ""}
+                onChange={(e) => applyThemeMode(e.target.value)}
+                className="bg-transparent text-[11px] font-medium text-white focus:outline-none cursor-pointer max-w-[92px]"
+              >
+                {(doc?.themeModes ?? []).map((mode) => (
+                  <option
+                    key={mode.modeId}
+                    value={mode.modeId}
+                    className="bg-[#2C2C2C] text-white"
+                  >
+                    {mode.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center bg-[#1E1E1E] p-0.5 rounded-md border border-[#3E3E3E] gap-0.5">
+              {PREVIEW_STATES.map((st) => {
+                const active = (doc?.previewState ?? "normal") === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setPreviewState(st.id)}
+                    className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#383838] text-white border border-[#0D99FF]/60"
+                        : "text-[#9CA3AF] hover:text-white"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {/* 우측: 보조 도구 Popover · 채팅 · 패널 토글 · Lint · Export */}
@@ -412,7 +480,7 @@ export function TopToolbar() {
           </button>
         </div>
 
-        {lintReport && (
+        {lintReport && currentStage !== "flowchart" && (doc?.pages.length ?? 0) > 0 && (
           <div
             className={`h-7 px-2 rounded-md border text-[11px] font-medium flex items-center gap-1 ${
               lintReport.passed

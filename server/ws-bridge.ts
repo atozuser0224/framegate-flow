@@ -31,6 +31,7 @@ import {
 import type { BlockPresetId } from "../shared/design-blocks.js";
 import {
   applyDesignSkinToWireframe,
+  compileFlowchartToWireframe,
   executeAiRequestInDoc,
   generateAiDesignReferences,
   generateNodeContextualSuggestions,
@@ -440,11 +441,17 @@ async function handleClientMessage(
     case "SEND_STUDIO_CHAT": {
       const text = msg.message.trim();
       if (!text) return;
+      const curStage = readDoc().workspaceStage;
       broadcast(wss, {
         type: "CHAT_PROGRESS",
         status: "generating",
-        stage: "planning",
-        message: "기획을 분석하고 와이어프레임 화면 구조를 설계하고 있습니다..."
+        stage: curStage === "flowchart" ? "flowchart" : "planning",
+        message:
+          curStage === "chat_onboarding"
+            ? "기획을 분석하고 전체 화면 흐름도(Flowchart)를 설계하고 있습니다..."
+            : curStage === "flowchart"
+              ? "흐름도(Flowchart)에 요청하신 추가·삭제·연결 변경을 반영하는 중..."
+              : "요청하신 구조·기능 수정 사항을 캔버스에 반영하고 있습니다..."
       });
       try {
         const out = await handleStudioChatTurn(text, msg.targetNodeIds);
@@ -452,6 +459,47 @@ async function handleClientMessage(
           type: "CHAT_PROGRESS",
           status: "done",
           stage: out.stage,
+          message: out.summary
+        });
+      } catch (err) {
+        broadcast(wss, {
+          type: "CHAT_PROGRESS",
+          status: "error",
+          stage: "error",
+          message: err instanceof Error ? err.message : String(err)
+        });
+      }
+      break;
+    }
+
+    case "UPDATE_FLOWCHART": {
+      await mutateDocSerialized((doc) => {
+        const prev = JSON.parse(JSON.stringify(doc)) as FigmaDocument;
+        doc.flowchart = {
+          ...msg.flowchart,
+          updatedAt: new Date().toISOString()
+        };
+        if (msg.flowchart.projectName?.trim()) {
+          doc.projectName = msg.flowchart.projectName.trim();
+        }
+        writeDocAtomic(doc, { recordHistory: true, prevDocSnapshot: prev });
+      });
+      break;
+    }
+
+    case "BUILD_WIREFRAME_FROM_FLOWCHART": {
+      broadcast(wss, {
+        type: "CHAT_PROGRESS",
+        status: "generating",
+        stage: "wireframe",
+        message: "확정된 흐름도를 기반으로 전 페이지 1280×800 와이어프레임 구조를 생성하는 중..."
+      });
+      try {
+        const out = await compileFlowchartToWireframe();
+        broadcast(wss, {
+          type: "CHAT_PROGRESS",
+          status: "done",
+          stage: "wireframe",
           message: out.summary
         });
       } catch (err) {
@@ -478,6 +526,47 @@ async function handleClientMessage(
           type: "CHAT_PROGRESS",
           status: "done",
           stage: "styled_design",
+          message: out.summary
+        });
+      } catch (err) {
+        broadcast(wss, {
+          type: "CHAT_PROGRESS",
+          status: "error",
+          stage: "error",
+          message: err instanceof Error ? err.message : String(err)
+        });
+      }
+      break;
+    }
+
+    case "UPDATE_FLOWCHART": {
+      await mutateDocSerialized((doc) => {
+        const prev = JSON.parse(JSON.stringify(doc)) as FigmaDocument;
+        doc.flowchart = {
+          ...msg.flowchart,
+          updatedAt: new Date().toISOString()
+        };
+        if (msg.flowchart.projectName?.trim()) {
+          doc.projectName = msg.flowchart.projectName.trim();
+        }
+        writeDocAtomic(doc, { recordHistory: true, prevDocSnapshot: prev });
+      });
+      break;
+    }
+
+    case "BUILD_WIREFRAME_FROM_FLOWCHART": {
+      broadcast(wss, {
+        type: "CHAT_PROGRESS",
+        status: "generating",
+        stage: "wireframe",
+        message: "확정된 흐름도를 기반으로 전 페이지 1280×800 와이어프레임 구조를 생성하는 중..."
+      });
+      try {
+        const out = await compileFlowchartToWireframe();
+        broadcast(wss, {
+          type: "CHAT_PROGRESS",
+          status: "done",
+          stage: "wireframe",
           message: out.summary
         });
       } catch (err) {
@@ -746,6 +835,15 @@ async function handleClientMessage(
     }
 
     case "SET_WORKSPACE_STAGE": {
+      const curDoc = readDoc();
+      if (
+        (msg.stage === "wireframe" || msg.stage === "styled_design") &&
+        curDoc.pages.length === 0 &&
+        curDoc.flowchart &&
+        curDoc.flowchart.nodes.length > 0
+      ) {
+        await compileFlowchartToWireframe();
+      }
       await mutateDocSerialized((doc) => {
         doc.workspaceStage = msg.stage;
         writeDocAtomic(doc);

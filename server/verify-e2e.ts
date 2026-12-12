@@ -23,8 +23,10 @@ import {
 } from "./agent-registry.js";
 import {
   applyDesignSkinToWireframe,
+  compileFlowchartToWireframe,
   executeAiRequestInDoc,
   generateAiDesignReferences,
+  generateFlowchartFromPlan,
   generateNodeContextualSuggestions,
   generateWireframeFromPlan
 } from "./ai-runner.js";
@@ -410,21 +412,52 @@ async function runTests() {
   assert.ok(inputSug.editSuggestions.length >= 3 && inputSug.motionSuggestions.length >= 3);
   assert.notDeepEqual(btnSug.editSuggestions, inputSug.editSuggestions);
 
-  // 4f. 빈 AI 채팅 시작 -> 기획 입력 시 와이어프레임 우선 생성 -> 디자인·레퍼런스 입히기 검증
+  // 4f. 빈 AI 채팅 시작 -> 흐름도(추가·삭제·연결) -> 흐름도 기반 와이어프레임 -> 실제 프로덕션 UI 단계 검증
   const docBeforeChatTest = readDoc();
   const emptyDoc = createEmptyChatDocument();
   assert.equal(emptyDoc.workspaceStage, "chat_onboarding");
   assert.equal(emptyDoc.pages.length, 0);
   writeDocAtomic(emptyDoc);
 
+  const flowOut = await generateFlowchartFromPlan("대학생 시간표, 학점 관리 및 공강 매칭 캠퍼스 앱 만들어줘");
+  assert.equal(flowOut.doc.workspaceStage, "flowchart");
+  assert.ok(flowOut.flowchart.nodes.length >= 3, "흐름도에는 최소 3개 이상 화면 노드가 생성되어야 합니다");
+
+  // 흐름도에 사용자 직접 개입(화면 추가 + 기존 1개 제거) 시뮬레이션
+  const editedDoc = readDoc();
+  const editedNodes = [...(editedDoc.flowchart?.nodes ?? [])];
+  editedNodes.pop();
+  editedNodes.push({
+    id: "flow_custom_club",
+    pageName: `${editedNodes.length + 1}. 동아리 일정 보드`,
+    roleSummary: "캠퍼스 동아리 일정과 공강을 매칭합니다",
+    layoutKind: "audit_checklist",
+    features: ["동아리 공지 피드", "공강 시간 겹침 체크", "모집 신청 폼"],
+    modalTitle: "동아리 일정 추가",
+    nextIds: [editedNodes[0].id],
+    entryPoint: false
+  });
+  editedDoc.flowchart!.nodes = editedNodes;
+  writeDocAtomic(editedDoc);
+
+  const wfFromFlow = await compileFlowchartToWireframe();
+  assert.equal(wfFromFlow.doc.workspaceStage, "wireframe");
+  assert.equal(wfFromFlow.doc.pages.length, editedNodes.length, "흐름도 노드 수와 동일한 와이어프레임 페이지가 생성되어야 합니다");
+  assert.ok(
+    wfFromFlow.doc.pages.some((p) => p.name.includes("동아리 일정 보드")),
+    "사용자가 흐름도에 추가한 화면이 와이어프레임 페이지로 컴파일되어야 합니다"
+  );
+  assert.equal(
+    lintFigmaDocument(wfFromFlow.doc).passed,
+    true,
+    "흐름도 기반 와이어프레임도 8대 Lint를 모두 통과해야 합니다"
+  );
+
+  // 직접 generateWireframeFromPlan 호출도 여전히 정상 작동 확인
   const wfOut = await generateWireframeFromPlan("대학생 시간표, 학점 관리 및 공강 매칭 캠퍼스 앱 만들어줘");
   assert.equal(wfOut.doc.workspaceStage, "wireframe");
-  assert.ok(wfOut.doc.pages.length >= 2, "기획에서 최소 2개 이상 와이어프레임 페이지가 생성되어야 합니다");
-  assert.equal(
-    lintFigmaDocument(wfOut.doc).passed,
-    true,
-    "생성된 초기 와이어프레임도 8대 Lint를 모두 통과해야 합니다"
-  );
+  assert.ok(wfOut.doc.pages.length >= 3);
+  assert.equal(lintFigmaDocument(wfOut.doc).passed, true);
 
   await applyDesignSkinToWireframe("토스 스타일 라이트");
   const styledDoc = readDoc();

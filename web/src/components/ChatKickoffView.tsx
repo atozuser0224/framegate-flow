@@ -363,7 +363,7 @@ export function ChatKickoffView() {
                 placeholder={
                   isInterviewActive
                     ? "위 카드를 클릭하거나 원하는 스타일·컬러·느낌을 직접 입력하세요... (Enter 전송)"
-                    : "만들고 싶은 앱이나 웹서비스의 기획을 적어주세요... (스타일 질문 3가지 후 맞춤 생성!)"
+                    : "만들고 싶은 앱이나 웹서비스의 기획을 적어주세요... (① 흐름도 → ② 와이어프레임 → ③ 프로덕션!)"
                 }
                 className="w-full p-3 rounded-xl bg-[#1E1E1E] border border-[#3E3E3E] focus:border-[#A259FF] text-sm text-white placeholder-[#71717A] resize-none focus:outline-none leading-relaxed"
               />
@@ -376,7 +376,7 @@ export function ChatKickoffView() {
                     </>
                   ) : (
                     <>
-                      기획을 입력하면 <strong className="text-[#E4E4E7]">Figma 캔버스 + 옆 AI 시안 제안 패널</strong>이 한 번에 열립니다.
+                      <strong className="text-[#E4E4E7]">① 흐름도(추가·삭제·연결)</strong> → <strong className="text-[#E4E4E7]">② 와이어프레임 수정</strong> → <strong className="text-[#E4E4E7]">③ 실제 프로덕션 UI</strong> 순으로 진행합니다.
                     </>
                   )}
                 </span>
@@ -393,8 +393,8 @@ export function ChatKickoffView() {
                   )}
                   <span>
                     {isGenerating
-                      ? "생성 중..."
-                      : "캔버스 & 시안 바로 열기"}
+                      ? "흐름도 설계 중..."
+                      : "① 흐름도 생성하기"}
                   </span>
                 </button>
               </div>

@@ -2,11 +2,21 @@ import {
   type FigmaDocument,
   type FigmaNode,
   type FigmaPage,
-  type VisualAccentTone,
-  type VisualBarPoint
+  type FlowchartLayoutKind,
+  type FlowchartNodeSpec,
+  type FlowchartSpec,
+  type VisualAccentTone
 } from "../shared/figma-schema.js";
 import { computeGraphLayoutPositions } from "../shared/graph-layout.js";
 import { createSeedThemeModes } from "../shared/seed-document.js";
+
+export type ScreenLayoutKind =
+  | "chat_onboarding"
+  | "workspace_editor"
+  | "gallery_compare"
+  | "audit_checklist"
+  | "mobile_relay"
+  | "ledger_split";
 
 export interface WireframeModalSpec {
   title: string;
@@ -15,9 +25,16 @@ export interface WireframeModalSpec {
   submitLabel: string;
 }
 
+export interface WireframeSideRow {
+  label: string;
+  value: string;
+  note?: string;
+}
+
 export interface WireframeScreenSpec {
   key: string;
   pageName: string;
+  layoutKind?: ScreenLayoutKind;
   title: string;
   subtitle: string;
   searchPlaceholder: string;
@@ -25,10 +42,14 @@ export interface WireframeScreenSpec {
   primaryCtaLabel: string;
   kpis: Array<{ label: string; value: string; delta: string }>;
   items: Array<{ title: string; badge: string; rowActionLabel: string }>;
+  sidePanelTitle?: string;
+  sidePanelActionLabel?: string;
+  sidePanelRows?: WireframeSideRow[];
   emptyMessage: string;
   loadingMessage: string;
   errorMessage: string;
   modal?: WireframeModalSpec;
+  nextScreenKey?: string;
 }
 
 export interface WireframeBlueprint {
@@ -45,6 +66,236 @@ export interface WireframeBlueprint {
 export function synthesizeBlueprintFromPlan(planPrompt: string): WireframeBlueprint {
   const clean = planPrompt.trim();
   const lower = clean.toLowerCase();
+
+  if (/피그마|씬\s*그래프|framegate|프레임게이트|디자인\s*스튜디오|무결점|tsx|오토\s*레이아웃|auto-layout/i.test(lower)) {
+    return {
+      projectName: "FrameGate Flow",
+      screens: [
+        {
+          key: "kickoff",
+          pageName: "1. AI 기획 채팅",
+          layoutKind: "chat_onboarding",
+          title: "기획 입력 · 에이전트 선택",
+          subtitle: "서비스 아이디어를 입력하면 실행 에이전트를 선택해 멀티페이지 구조와 시안을 즉시 생성합니다.",
+          searchPlaceholder: "만들고 싶은 앱 또는 웹서비스 기획을 입력하세요...",
+          filterLabel: "에이전트: Pi DeepSeek",
+          primaryCtaLabel: "+ 새 프로젝트 생성",
+          kpis: [
+            { label: "연결된 AI 엔진", value: "Pi · DeepSeek v4.1", delta: "실행 준비" },
+            { label: "기본 출력 규격", value: "1280×800 FIXED", delta: "전 화면 고정" }
+          ],
+          items: [
+            { title: "대학생 시간표 · 공강 매칭 및 학점 시뮬레이터 · 캠퍼스 앱 초안", badge: "추천 기획", rowActionLabel: "불러오기" },
+            { title: "팀 법인 지출 정산 · 세금계산서 및 결재 워크스페이스 · B2B 핀테크", badge: "추천 기획", rowActionLabel: "불러오기" },
+            { title: "배포 파이프라인 & 장애 SLA 관제 콘솔 · DevOps 운영 화면", badge: "추천 기획", rowActionLabel: "불러오기" },
+            { title: "실시간 씬 그래프 기반 디자인 스튜디오 · 자기개선 메타 프롬프트", badge: "내 프로젝트", rowActionLabel: "실행" }
+          ],
+          sidePanelTitle: "3단계 설계 파이프라인",
+          sidePanelActionLabel: "에이전트 변경",
+          sidePanelRows: [
+            { label: "1단계 · 기획 분석", value: "화면 목록 · 모달 분해", note: "4~7개 풀스크린 도출" },
+            { label: "2단계 · 레퍼런스 추출", value: "OKLCH 색대비 4.5:1", note: "실제 사이트 토큰 바인딩" },
+            { label: "3단계 · 무결점 검증", value: "8대 Lint · TSX 컴파일", note: "죽은 버튼 · 고립 화면 차단" }
+          ],
+          emptyMessage: "작성된 기획 히스토리가 없습니다. 아이디어를 입력해 시작하세요.",
+          loadingMessage: "선택된 에이전트가 화면 아키텍처를 설계하는 중...",
+          errorMessage: "에이전트 CLI 응답 지연으로 로컬 플래너로 전환했습니다.",
+          modal: {
+            title: "AI 에이전트 · 출력 규격 설정",
+            description: "실행할 코딩 에이전트(Pi / Claude Code / Codex)와 기본 화면 해상도를 지정합니다.",
+            inputPlaceholder: "모델명 또는 에이전트 ID (예: pi-deepseek)",
+            submitLabel: "설정 저장"
+          }
+        },
+        {
+          key: "canvas",
+          pageName: "2. 캔버스 · 씬 그래프",
+          layoutKind: "workspace_editor",
+          title: "무한 캔버스 · Auto-Layout 에디터",
+          subtitle: "figma-doc.json 씬 그래프를 직접 편집하고 잠금 레이어 보호·모션·주변 정돈을 수행합니다.",
+          searchPlaceholder: "노드 ID 또는 레이어 이름 검색 (예: Primary_CTA)...",
+          filterLabel: "잠긴 레이어 포함",
+          primaryCtaLabel: "+ 아트보드 · 블록 추가",
+          kpis: [
+            { label: "편집 중인 씬 노드", value: "68개", delta: "SSOT 실시간 동기화" },
+            { label: "활성 뷰포트 규격", value: "Desktop 1280×800", delta: "Ctrl+휠 15~300%" }
+          ],
+          items: [
+            { title: "[FRAME] Main_Workspace · VERTICAL · gap: space.gap.md · FILL×FILL", badge: "Auto-Layout", rowActionLabel: "속성" },
+            { title: "[BUTTON] Primary_CTA_Deploy · OPEN_MODAL · SPRING_BOUNCE 160ms", badge: "액션 연결됨", rowActionLabel: "흐름 보기" },
+            { title: "[FRAME] Sidebar_Nav · FIXED 248px · 사용자 잠금 보호 활성", badge: "잠김 🔒", rowActionLabel: "잠금 확인" },
+            { title: "[MODAL] Quick_Create_Modal · ESC 닫기 · API POST /api/items", badge: "모달 탈출", rowActionLabel: "미리보기" }
+          ],
+          sidePanelTitle: "선택 노드 속성 · AI 수정",
+          sidePanelActionLabel: "모션 프롬프트 적용",
+          sidePanelRows: [
+            { label: "크기 모드 (Size)", value: "FIXED 1280 × 800", note: "루트 화면 크기 잠금" },
+            { label: "토큰 바인딩", value: "color.bg.surface / radius.card", note: "생 Hex 미사용" },
+            { label: "동작 (Action)", value: "NAVIGATE_PAGE · SMART_ANIMATE", note: "흐름 따라가기 연결" }
+          ],
+          emptyMessage: "캔버스에 배치된 아트보드가 없습니다.",
+          loadingMessage: "WebSocket 4821로 씬 그래프를 동기화하는 중...",
+          errorMessage: "잠금 설정된 상위 노드는 수정할 수 없습니다.",
+          modal: {
+            title: "새 프레임 · 블록 삽입",
+            description: "캔버스에 추가할 블록 유형과 연결할 백엔드 API 또는 화면 동작을 입력하세요.",
+            inputPlaceholder: "예: 초대 메일 발송 버튼 POST /api/invite",
+            submitLabel: "캔버스에 추가"
+          }
+        },
+        {
+          key: "references",
+          pageName: "3. 시안 비교 · 토큰",
+          layoutKind: "gallery_compare",
+          title: "레퍼런스 시안 비교 & Variables",
+          subtitle: "실제 서비스 URL에서 계측한 컬러·여백·곡률 토큰 세트를 클릭 한 번으로 전체 화면에 적용합니다.",
+          searchPlaceholder: "추출할 레퍼런스 URL 또는 분위기 키워드 입력...",
+          filterLabel: "WCAG 4.5:1 통과",
+          primaryCtaLabel: "+ URL 토큰 추출",
+          kpis: [
+            { label: "확보된 테마 모드", value: "4종", delta: "0.1초 즉시 스왑" },
+            { label: "최소 명도 대비비", value: "4.8 : 1", delta: "접근성 통과" }
+          ],
+          items: [
+            { title: "Linear Precision Dark · #0B0D11 / #141820 · 패딩 20px · 곡률 10px", badge: "적용 중", rowActionLabel: "토큰 편집" },
+            { title: "Stripe Editorial Light · #F6F9FC / #FFFFFF · 패딩 24px · 곡률 12px", badge: "라이트 시안", rowActionLabel: "즉시 적용" },
+            { title: "Toss Friendly Soft · #F2F4F6 / #FFFFFF · 패딩 24px · 곡률 16px", badge: "소프트 톤", rowActionLabel: "즉시 적용" },
+            { title: "Shadcn Minimal Monochrome · #FFFFFF / #FAFAFA · 패딩 20px · 곡률 8px", badge: "모노크롬", rowActionLabel: "즉시 적용" }
+          ],
+          sidePanelTitle: "활성 Variables 토큰",
+          sidePanelActionLabel: "커스텀 토큰 저장",
+          sidePanelRows: [
+            { label: "color.bg.canvas / surface", value: "#0B0D11 / #141820", note: "OKLCH L=0.05 / 0.11" },
+            { label: "space.padding.card / gap.md", value: "20px / 16px", note: "4px 그리드 스냅" },
+            { label: "font.size.title / body", value: "24px / 14px", note: "단조 대비 보정 완료" }
+          ],
+          emptyMessage: "추출된 디자인 시안이 없습니다. URL을 입력해 추출하세요.",
+          loadingMessage: "Playwright DOM 계측 및 OKLCH 색공간 양자화 실행 중...",
+          errorMessage: "내부망 주소(SSRF) 또는 차단된 도메인은 추출할 수 없습니다.",
+          modal: {
+            title: "새 레퍼런스 URL 토큰 추출",
+            description: "실제 서비스 URL을 입력하면 컬러·타이포·패딩·곡률을 계측해 새 테마 모드로 저장합니다.",
+            inputPlaceholder: "https://vercel.com",
+            submitLabel: "DOM 계측 실행"
+          }
+        },
+        {
+          key: "blocks",
+          pageName: "4. 조립 블록 · API",
+          layoutKind: "ledger_split",
+          title: "디자인 블록 · 백엔드 API 바인딩",
+          subtitle: "UI 블록을 배치한 뒤 자연어 설명으로 GET/POST 엔드포인트와 상태 전이를 즉시 연결합니다.",
+          searchPlaceholder: "블록 이름 또는 API 엔드포인트 검색 (/api/...)...",
+          filterLabel: "API 연결됨만",
+          primaryCtaLabel: "+ API 액션 연결",
+          kpis: [
+            { label: "연결된 백엔드 액션", value: "6개", delta: "실테스트 가능" },
+            { label: "4대 상태 커버리지", value: "100%", delta: "전 페이지 등록" }
+          ],
+          items: [
+            { title: "POST /api/payouts · 지급 요청서 생성 · responseTarget: createdItems", badge: "POST 활성", rowActionLabel: "호출 테스트" },
+            { title: "GET /api/deployments · 배포 목록 조회 · FILTER_DATA 검색 바인딩", badge: "GET 활성", rowActionLabel: "응답 보기" },
+            { title: "PUT /api/nodes/motion · 컴포넌트별 모션 프리셋 및 duration 저장", badge: "PUT 활성", rowActionLabel: "수정" },
+            { title: "DELETE /api/nodes/:id · 잠금 체인 검증 후 하위 노드 일괄 삭제", badge: "DELETE 보호", rowActionLabel: "권한" }
+          ],
+          sidePanelTitle: "블록 하이드레이션 요약",
+          sidePanelActionLabel: "테스트 요청 실행",
+          sidePanelRows: [
+            { label: "허용 HTTP 메서드", value: "GET · POST · PUT · DELETE", note: "헤더 JSON 커스텀 지원" },
+            { label: "목업 / 실서버 응답", value: "createdItems / toast 분기", note: "상태 프리뷰 연동" },
+            { label: "가드레일 검증", value: "R1 죽은 버튼 · R7 대상 검증", note: "미연결 시 Export 차단" }
+          ],
+          emptyMessage: "연결된 API 액션이 없습니다. 블록에 엔드포인트를 지정하세요.",
+          loadingMessage: "API 엔드포인트 테스트 응답을 기다리는 중...",
+          errorMessage: "백엔드 응답 시간이 초과되었습니다.",
+          modal: {
+            title: "새 백엔드 API 액션 연결",
+            description: "버튼 클릭 시 호출할 HTTP 메서드와 엔드포인트 경로를 지정합니다.",
+            inputPlaceholder: "POST /api/deployments",
+            submitLabel: "액션 바인딩 저장"
+          }
+        },
+        {
+          key: "export",
+          pageName: "5. 8대 검증 · 내보내기",
+          layoutKind: "audit_checklist",
+          title: "Gatekeeper 8대 검증 & TSX 내보내기",
+          subtitle: "죽은 버튼·하드코딩 색상·모달 탈출·화면 크기 이탈을 정적 검증한 뒤 단일 React TSX로 컴파일합니다.",
+          searchPlaceholder: "검증 규칙 ID 또는 노드 이름으로 필터링 (R1~R8)...",
+          filterLabel: "위반 항목만",
+          primaryCtaLabel: "React TSX 내보내기",
+          kpis: [
+            { label: "Gatekeeper Lint", value: "8 / 8 PASS", delta: "Export 가능" },
+            { label: "컴파일 출력 타깃", value: "React 19 + Tailwind", delta: "타입 에러 0건" }
+          ],
+          items: [
+            { title: "R1~R2 · 죽은 BUTTON 0건 & styleTokens 생 Hex/px 하드코딩 차단", badge: "통과", rowActionLabel: "규칙 상세" },
+            { title: "R3~R4 · 모든 MODAL CLOSE_MODAL 탈출구 & 화면당 Primary CTA 1개 제한", badge: "통과", rowActionLabel: "검증" },
+            { title: "R5~R6 · 전 페이지 4대 상태 등록 & 루트 화면 FIXED×FIXED 규격 준수", badge: "통과", rowActionLabel: "확인" },
+            { title: "R7~R8 · 고립 페이지 0건(양방향 NAVIGATE_PAGE) & 더미 텍스트 금지", badge: "통과", rowActionLabel: "TSX 보기" }
+          ],
+          sidePanelTitle: "결정론적 React TSX 미리보기",
+          sidePanelActionLabel: "TSX 코드 복사",
+          sidePanelRows: [
+            { label: "생성된 컴포넌트", value: "export function App()", note: "useState 모달 · 필터 포함" },
+            { label: "스타일 출력 형식", value: "Inline Token CSS / Tailwind", note: "원클릭 형식 전환" },
+            { label: "ESC 모달 닫기", value: "window.keydown 자동 삽입", note: "접근성 기본 내장" }
+          ],
+          emptyMessage: "검증할 씬 노드가 없습니다.",
+          loadingMessage: "8대 규칙 정적 분석 및 TSX 컴파일을 실행하는 중...",
+          errorMessage: "Lint 위반이 남아 있어 React TSX 내보내기가 차단되었습니다.",
+          modal: {
+            title: "React TSX 단일 파일 Export",
+            description: "인라인 스타일 또는 Tailwind CSS 모드 중 선택해 실행 가능한 TSX 코드를 출력합니다.",
+            inputPlaceholder: "FrameGateExport.tsx",
+            submitLabel: ".tsx 파일 저장"
+          }
+        },
+        {
+          key: "mobile",
+          pageName: "6. 모바일 · 오라클 연동",
+          layoutKind: "mobile_relay",
+          title: "모바일 컴패니언 · 오라클 Google 릴레이",
+          subtitle: "오라클 클라우드 중계 서버와 Google 계정을 연동해 외부 LTE/5G에서도 PC 스튜디오를 실시간 수정합니다.",
+          searchPlaceholder: "릴레이 주소 또는 연결 기기 이름 검색...",
+          filterLabel: "온라인 기기만",
+          primaryCtaLabel: "+ Google 계정 연동",
+          kpis: [
+            { label: "오라클 중계 서버", value: "framegate.168-107-20-114.sslip.io", delta: "TLS 정상" },
+            { label: "PC · 모바일 동기화", value: "WS 양방향 실시간", delta: "100ms 이내" }
+          ],
+          items: [
+            { title: "PC 호스트 · FrameGate PC (ARC) · Google 계정 인증 완료", badge: "온라인", rowActionLabel: "상태 점검" },
+            { title: "오라클 Caddy HTTPS 프록시 · wss://.../ws 토큰 검증 활성화", badge: "보안 401 가드", rowActionLabel: "헤더 보기" },
+            { title: "Android 컴패니언 APK (v1.2.2) · 터치 팬·핀치줌 및 노드 편집 지원", badge: "배포됨", rowActionLabel: "APK 안내" },
+            { title: "모바일 웹 뷰포트 (?mode=mobile) · QR 스캔 1초 즉시 접속", badge: "준비됨", rowActionLabel: "QR 열기" }
+          ],
+          sidePanelTitle: "Google 계정 · 기기 페어링 절차",
+          sidePanelActionLabel: "릴레이 헬스 체크",
+          sidePanelRows: [
+            { label: "1. OAuth 장치 승인", value: "connect.168-107-20-114.sslip.io", note: "Google Sign-In 검증" },
+            { label: "2. 릴레이 토큰 발급", value: "googleId 스코프 격리", note: "타 계정 접근 불가" },
+            { label: "3. 로컬 Wi-Fi 폴백", value: "ws://<PC_LAN_IP>:4821", note: "오프라인 망 지원" }
+          ],
+          emptyMessage: "연동된 모바일 기기가 없습니다. QR 또는 Google 로그인으로 연결하세요.",
+          loadingMessage: "오라클 릴레이 WebSocket 세션을 확인하는 중...",
+          errorMessage: "인증 토큰이 만료되었습니다. Google 로그인을 다시 진행하세요.",
+          modal: {
+            title: "모바일 QR · Google OAuth 연동",
+            description: "모바일 카메라로 QR을 스캔하거나 동일 Google 계정으로 로그인해 PC 캔버스에 접속하세요.",
+            inputPlaceholder: "https://framegate.168-107-20-114.sslip.io",
+            submitLabel: "연동 세션 시작"
+          }
+        }
+      ],
+      modal: {
+        title: "새 프레임 · 블록 삽입",
+        description: "캔버스에 추가할 요소와 연결할 동작을 입력하세요.",
+        inputPlaceholder: "예: 초대 메일 발송 버튼",
+        submitLabel: "추가하기"
+      }
+    };
+  }
 
   if (/시간표|캠퍼스|학점|강의|대학|공강|campus|schedule|student/i.test(lower)) {
     return {
@@ -293,7 +544,7 @@ export function synthesizeBlueprintFromPlan(planPrompt: string): WireframeBluepr
   };
 }
 
-function splitItemTitleAndMeta(raw: string): { title: string; subtext: string } {
+function splitItemTitleAndMeta(raw: string): { title: string; subtext?: string } {
   const parts = raw
     .split(/\s*[·—-]\s*/)
     .map((p) => p.trim())
@@ -305,68 +556,54 @@ function splitItemTitleAndMeta(raw: string): { title: string; subtext: string } 
     };
   }
   return {
-    title: raw.trim(),
-    subtext: "실시간 상태 동기화"
+    title: raw.trim()
   };
 }
 
 function pickToneForBadge(badge: string): VisualAccentTone {
   const s = badge.toLowerCase();
-  if (/완료|정상|통과|양호|가능|안정|활성|안전|예약/.test(s)) return "emerald";
-  if (/전공필수|추천|인기|중요|핵심/.test(s)) return "brand";
+  if (/완료|정상|통과|양호|가능|안정|활성|안전|예약|온라인|적용|배포|준비/.test(s)) return "emerald";
+  if (/전공필수|추천|인기|중요|핵심|내 프로젝트|모달/.test(s)) return "brand";
+  if (/오류|차단|초과|대기|잠김/.test(s)) return "amber";
   return "neutral";
 }
 
-function pickIconForItem(idx: number, key: string): string {
-  if (/matching|budget|detail/.test(key)) {
-    return ["users", "pie", "sparkles", "target"][idx % 4];
-  }
-  if (/grades|transfer|settings/.test(key)) {
-    return ["award", "shield", "zap", "settings"][idx % 4];
-  }
-  return ["calendar", "layers", "activity", "check"][idx % 4];
+function pickIconForItem(idx: number, layoutKind: ScreenLayoutKind): string {
+  if (layoutKind === "chat_onboarding") return ["sparkles", "layers", "compass", "zap"][idx % 4];
+  if (layoutKind === "workspace_editor") return ["layers", "zap", "shield", "activity"][idx % 4];
+  if (layoutKind === "gallery_compare") return ["sparkles", "book", "layers", "target"][idx % 4];
+  if (layoutKind === "audit_checklist") return ["check", "shield", "activity", "book"][idx % 4];
+  if (layoutKind === "mobile_relay") return ["send", "shield", "zap", "compass"][idx % 4];
+  return ["layers", "activity", "check", "target"][idx % 4];
 }
 
-function buildDomainBars(screenIdx: number, screenKey: string): VisualBarPoint[] {
-  if (/matching|budget|detail/.test(screenKey) || screenIdx === 1) {
-    return [
-      { label: "식비/생활", value: 64 },
-      { label: "핵심", value: 92, highlight: true },
-      { label: "스터디", value: 78 },
-      { label: "협업", value: 85, highlight: true },
-      { label: "기타", value: 42 }
-    ];
+function deriveMonogram(shortBrand: string): string {
+  const asciiWords = shortBrand.match(/[A-Za-z0-9]+/g);
+  if (asciiWords && asciiWords.length >= 2) {
+    return (asciiWords[0][0] + asciiWords[1][0]).toUpperCase();
   }
-  if (/grades|transfer|settings/.test(screenKey) || screenIdx === 2) {
-    return [
-      { label: "1학년", value: 58 },
-      { label: "2학년", value: 72 },
-      { label: "3학년", value: 86 },
-      { label: "현재", value: 95, highlight: true },
-      { label: "목표", value: 100 }
-    ];
+  if (asciiWords && asciiWords[0].length >= 2) {
+    return asciiWords[0].slice(0, 2).toUpperCase();
   }
-  return [
-    { label: "월", value: 68 },
-    { label: "화", value: 94, highlight: true },
-    { label: "수", value: 76 },
-    { label: "목", value: 88, highlight: true },
-    { label: "금", value: 52 }
-  ];
+  return shortBrand.slice(0, 1) || "F";
 }
 
 function expandItemsToFour(sc: WireframeScreenSpec): WireframeScreenSpec["items"] {
-  const base = [...sc.items];
-  const extras = [
-    { title: `${sc.title} · 진행 상태 자동 점검 · 방금 업데이트`, badge: "실시간", rowActionLabel: "확인" },
-    { title: `${sc.title} · 팀 공유 아카이브 · 동기화 완료`, badge: "동기화", rowActionLabel: "열기" }
+  const base = [...sc.items].filter((it) => it && it.title.trim().length > 0);
+  if (base.length >= 4) return base.slice(0, 5);
+  const cleanTitle = sc.pageName.replace(/^\d+\.\s*/, "");
+  const fallbacks = [
+    { title: `${cleanTitle} 기본 항목 · 세부 정보 확인`, badge: "활성", rowActionLabel: "열기" },
+    { title: `${cleanTitle} 보조 항목 · 상태 동기화됨`, badge: "정상", rowActionLabel: "확인" },
+    { title: `${cleanTitle} 기록 내역 · 최신 반영`, badge: "기록", rowActionLabel: "보기" },
+    { title: `${cleanTitle} 규칙 설정 · 구성 완료`, badge: "설정됨", rowActionLabel: "편집" }
   ];
   let i = 0;
   while (base.length < 4) {
-    base.push(extras[i % extras.length]);
+    base.push(fallbacks[i % fallbacks.length]);
     i++;
   }
-  return base.slice(0, 4);
+  return base;
 }
 
 function makeTextNode(
@@ -462,10 +699,10 @@ export function buildWireframeDocFromBlueprint(
   const activeModeId = existingDoc?.activeThemeModeId || themeModes[0].modeId;
   const now = new Date().toISOString();
 
-  const screens = blueprint.screens.slice(0, 3);
-  while (screens.length < 2) {
+  const screens = blueprint.screens.slice(0, 10);
+  if (screens.length === 0) {
     const fb = synthesizeBlueprintFromPlan(blueprint.projectName);
-    screens.push(fb.screens[screens.length]);
+    screens.push(...fb.screens);
   }
 
   const nodes: Record<string, FigmaNode> = {};
@@ -477,11 +714,20 @@ export function buildWireframeDocFromBlueprint(
   );
   const modalId = "Modal_Quick_Create";
   const shortBrand = blueprint.projectName.split("·")[0].trim();
-  const brandInitials = shortBrand.slice(0, 2).toUpperCase();
+  const brandInitials = deriveMonogram(shortBrand);
 
   screens.forEach((sc, idx) => {
     const artId = screenIds[idx];
     const pageId = pageIds[idx];
+    const layoutKind: ScreenLayoutKind =
+      sc.layoutKind ??
+      (idx === 1
+        ? "gallery_compare"
+        : idx === 2
+          ? "audit_checklist"
+          : idx === 3
+            ? "mobile_relay"
+            : "ledger_split");
     const items4 = expandItemsToFour(sc);
     const listId = `${artId}_DataList`;
 
@@ -498,17 +744,18 @@ export function buildWireframeDocFromBlueprint(
           });
 
     // ------------------------------------------------------------------
-    // 1. Sidebar Navigation (236px, Brand Monogram + Icon Nav + Quota Meter)
+    // 1. Sidebar Navigation (248px, Compact for up to 7 pages)
     // ------------------------------------------------------------------
     const sidebarId = `${artId}_Sidebar`;
     const sideTopId = `${artId}_SideTop`;
     const sideBrandId = `${artId}_SideBrand`;
     const navChildren: string[] = [sideBrandId];
+    const navBtnHeight = screens.length >= 5 ? 34 : 38;
 
     screens.forEach((targetSc, navIdx) => {
       const btnId = `${artId}_Nav_${navIdx + 1}`;
       const isCurrent = navIdx === idx;
-      const navIcons = ["home", "compass", "settings"];
+      const navIcons = ["home", "layers", "sparkles", "zap", "check", "send", "settings"];
       navChildren.push(btnId);
       nodes[btnId] = {
         id: btnId,
@@ -519,13 +766,13 @@ export function buildWireframeDocFromBlueprint(
         locked: false,
         visible: true,
         position: { x: 0, y: 0 },
-        size: { width: 0, height: 38, widthMode: "FILL", heightMode: "FIXED" },
+        size: { width: 0, height: navBtnHeight, widthMode: "FILL", heightMode: "FIXED" },
         autoLayout: {
           enabled: true,
           direction: "HORIZONTAL",
           gapToken: "space.gap.sm",
-          paddingXToken: "space.padding.buttonX",
-          paddingYToken: "space.padding.buttonY",
+          paddingXToken: "space.gap.md",
+          paddingYToken: "space.gap.sm",
           alignMain: "SPACE_BETWEEN",
           alignCross: "CENTER"
         },
@@ -738,10 +985,10 @@ export function buildWireframeDocFromBlueprint(
     };
 
     // ------------------------------------------------------------------
-    // 3. Quiet Structured KPI Strip (Tabular numerals + Progress only when % exists)
+    // 3. Asymmetric Metric / Status Strip (No Cookie-Cutter 3-Box Clones)
     // ------------------------------------------------------------------
     const kpiRowId = `${artId}_KPI_Row`;
-    const kpis = sc.kpis.slice(0, idx === 0 ? 3 : 2);
+    const kpis = sc.kpis.slice(0, 2);
     const kpiCardIds: string[] = [];
 
     kpis.forEach((k, kIdx) => {
@@ -750,8 +997,6 @@ export function buildWireframeDocFromBlueprint(
       const labelId = `${cardId}_Label`;
       const badgeId = `${cardId}_Delta`;
       const valId = `${cardId}_Val`;
-      const pctMatch = `${k.value} ${k.delta}`.match(/(\d{1,3})%/);
-      const parsedPct = pctMatch ? Number(pctMatch[1]) : undefined;
       kpiCardIds.push(cardId);
 
       nodes[cardId] = {
@@ -769,7 +1014,7 @@ export function buildWireframeDocFromBlueprint(
           direction: "VERTICAL",
           gapToken: "space.gap.sm",
           paddingXToken: "space.padding.card",
-          paddingYToken: "space.padding.card",
+          paddingYToken: "space.padding.buttonY",
           alignMain: "START",
           alignCross: "STRETCH"
         },
@@ -778,10 +1023,7 @@ export function buildWireframeDocFromBlueprint(
           strokeToken: "color.border",
           radiusToken: "radius.card"
         },
-        visual:
-          typeof parsedPct === "number" && parsedPct > 0 && parsedPct <= 100
-            ? { variant: "metric", progressPct: parsedPct, accentTone: "brand" }
-            : { variant: "metric", accentTone: "neutral" }
+        visual: { variant: "metric", accentTone: kIdx === 0 ? "brand" : "neutral" }
       };
 
       nodes[topRowId] = makeWrapperFrame(topRowId, cardId, [labelId, badgeId], "HORIZONTAL", {
@@ -946,15 +1188,28 @@ export function buildWireframeDocFromBlueprint(
     };
 
     // ------------------------------------------------------------------
-    // 5. Screen-Specific Body Layout (List vs 2x2 Bento Grid + Analytics Chart)
+    // 5. Layout-Kind Tailored Body (Editor / Gallery / Audit / Mobile / Chat / Ledger)
     // ------------------------------------------------------------------
     const bodySplitId = `${artId}_BodySplit`;
     const listHeaderId = `${artId}_ListHeader`;
     const listTitleId = `${artId}_ListTitle`;
     const listCountBadgeId = `${artId}_ListCount`;
 
-    const isBentoGridScreen = idx === 1;
+    const isGalleryGridScreen = layoutKind === "gallery_compare";
     const listChildren: string[] = [listHeaderId];
+    const cleanScreenName = sc.pageName.replace(/^\d+\.\s*/, "");
+    const listTitleLabel =
+      layoutKind === "workspace_editor"
+        ? `${cleanScreenName} · 캔버스 스테이지`
+        : layoutKind === "gallery_compare"
+          ? `${cleanScreenName} · 시안 카드 비교`
+          : layoutKind === "audit_checklist"
+            ? `${cleanScreenName} · 정적 규칙 점검`
+            : layoutKind === "mobile_relay"
+              ? `${cleanScreenName} · 연동 기기 목록`
+              : layoutKind === "chat_onboarding"
+                ? `${cleanScreenName} · 기획 프롬프트 큐`
+                : `${cleanScreenName} · 상세 내역`;
 
     nodes[listHeaderId] = makeWrapperFrame(listHeaderId, listId, [listTitleId, listCountBadgeId], "HORIZONTAL", {
       alignMain: "SPACE_BETWEEN",
@@ -964,7 +1219,7 @@ export function buildWireframeDocFromBlueprint(
     nodes[listTitleId] = makeTextNode(
       listTitleId,
       listHeaderId,
-      isBentoGridScreen ? `${sc.pageName.replace(/^\d+\.\s*/, "")} 카드 허브` : `${sc.pageName.replace(/^\d+\.\s*/, "")} 보드`,
+      listTitleLabel,
       {
         textColorToken: "color.text.primary",
         fontSizeToken: "font.size.heading",
@@ -972,7 +1227,7 @@ export function buildWireframeDocFromBlueprint(
       },
       {
         visual: {
-          iconName: isBentoGridScreen ? "layers" : "kanban",
+          iconName: pickIconForItem(0, layoutKind),
           accentTone: "brand"
         }
       }
@@ -1001,19 +1256,15 @@ export function buildWireframeDocFromBlueprint(
         fillToken: "color.bg.canvas",
         strokeToken: "color.border",
         radiusToken: "radius.badge",
-        textColorToken: "color.brand.primary",
+        textColorToken: "color.text.primary",
         fontSizeToken: "font.size.caption",
         fontWeight: 600
       },
-      visual: {
-        iconName: "dot",
-        accentTone: "emerald"
-      },
-      textContent: `${items4.length}개 활성`
+      textContent: `${items4.length}개 항목`
     };
 
-    if (isBentoGridScreen) {
-      // 2×2 Rich Bento Card Grid for Screen 2!
+    if (isGalleryGridScreen) {
+      // 2×2 Visual Comparison Cards (No forced % progress bars)
       const gridRows = [
         [items4[0], items4[1]],
         [items4[2], items4[3]]
@@ -1057,10 +1308,6 @@ export function buildWireframeDocFromBlueprint(
               fillToken: "color.bg.canvas",
               strokeToken: "color.border",
               radiusToken: "radius.button"
-            },
-            visual: {
-              progressPct: 65 + itemIdx * 9,
-              accentTone: tone
             }
           };
 
@@ -1096,7 +1343,6 @@ export function buildWireframeDocFromBlueprint(
               fontSizeToken: "font.size.caption",
               fontWeight: 600
             },
-            visual: { iconName: "dot", accentTone: tone },
             textContent: item.badge
           };
 
@@ -1112,7 +1358,7 @@ export function buildWireframeDocFromBlueprint(
             {
               widthMode: "FILL",
               visual: {
-                iconName: pickIconForItem(itemIdx, sc.key),
+                iconName: pickIconForItem(itemIdx, layoutKind),
                 subtext: parsed.subtext,
                 accentTone: tone
               }
@@ -1164,7 +1410,7 @@ export function buildWireframeDocFromBlueprint(
         });
       });
     } else {
-      // Structured 2-line Rich Rows with Icon Tile, Subtext, Status Badge & Action Button
+      // Structured Clean Rows (Borderless hairline separation inside main card; zero nested prison!)
       items4.forEach((item, rIdx) => {
         const rowId = `${artId}_Row_${rIdx + 1}`;
         const rowTitleId = `${rowId}_Title`;
@@ -1188,15 +1434,14 @@ export function buildWireframeDocFromBlueprint(
             enabled: true,
             direction: "HORIZONTAL",
             gapToken: "space.gap.md",
-            paddingXToken: "space.padding.buttonX",
-            paddingYToken: "space.padding.buttonY",
+            paddingXToken: "space.gap.sm",
+            paddingYToken: "space.gap.sm",
             alignMain: "SPACE_BETWEEN",
             alignCross: "CENTER"
           },
           styleTokens: {
-            fillToken: "color.bg.canvas",
-            strokeToken: "color.border",
-            radiusToken: "radius.button"
+            fillToken: "color.bg.surface",
+            radiusToken: "radius.none"
           }
         };
 
@@ -1212,7 +1457,7 @@ export function buildWireframeDocFromBlueprint(
           {
             widthMode: "FILL",
             visual: {
-              iconName: pickIconForItem(rIdx, sc.key),
+              iconName: pickIconForItem(rIdx, layoutKind),
               subtext: parsed.subtext,
               accentTone: tone
             }
@@ -1239,16 +1484,12 @@ export function buildWireframeDocFromBlueprint(
             alignCross: "CENTER"
           },
           styleTokens: {
-            fillToken: "color.bg.surface",
+            fillToken: "color.bg.canvas",
             strokeToken: "color.border",
             radiusToken: "radius.badge",
             textColorToken: "color.brand.primary",
             fontSizeToken: "font.size.caption",
             fontWeight: 600
-          },
-          visual: {
-            iconName: "dot",
-            accentTone: tone
           },
           textContent: item.badge
         };
@@ -1273,7 +1514,7 @@ export function buildWireframeDocFromBlueprint(
             alignCross: "CENTER"
           },
           styleTokens: {
-            fillToken: "color.bg.surface",
+            fillToken: "color.bg.canvas",
             strokeToken: "color.border",
             radiusToken: "radius.button",
             textColorToken: "color.text.primary",
@@ -1325,16 +1566,71 @@ export function buildWireframeDocFromBlueprint(
     };
 
     // ------------------------------------------------------------------
-    // 6. Right Analytics & Bar Chart Panel (Unique Visual Data, No KPI Clones!)
+    // 6. Right Contextual Panel (Domain Properties / Code Preview / Relay Steps)
     // ------------------------------------------------------------------
     const insightId = `${artId}_SideInsight`;
     const insightTopId = `${artId}_InsightTop`;
     const insightHeadingId = `${artId}_InsightHeading`;
-    const chartCardId = `${artId}_ChartCard`;
-    const chartTitleId = `${artId}_ChartTitle`;
-    const goalCardId = `${artId}_GoalCard`;
-    const goalTitleId = `${artId}_GoalTitle`;
     const insightBtnId = `${artId}_InsightBtn`;
+
+    const sideRows: WireframeSideRow[] =
+      sc.sidePanelRows && sc.sidePanelRows.length > 0
+        ? sc.sidePanelRows.slice(0, 3)
+        : [
+            ...kpis.map((k) => ({ label: k.label, value: k.value, note: k.delta })),
+            { label: "검증 규칙", value: "8/8 PASS · 고정 1280×800", note: sc.filterLabel }
+          ].slice(0, 3);
+
+    const sideRowIds: string[] = [];
+    sideRows.forEach((sr, sIdx) => {
+      const cardId = `${artId}_SideRow_${sIdx + 1}`;
+      const textId = `${cardId}_Text`;
+      sideRowIds.push(cardId);
+
+      nodes[cardId] = {
+        id: cardId,
+        name: cardId,
+        type: "FRAME",
+        parentId: insightTopId,
+        childrenIds: [textId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "HUG" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.padding.buttonX",
+          paddingYToken: "space.padding.buttonY",
+          alignMain: "START",
+          alignCross: "STRETCH"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      nodes[textId] = makeTextNode(
+        textId,
+        cardId,
+        sr.label,
+        {
+          textColorToken: "color.text.secondary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        },
+        {
+          widthMode: "FILL",
+          visual: {
+            subtext: `${sr.value}${sr.note ? ` · ${sr.note}` : ""}`,
+            accentTone: sIdx === 0 ? "brand" : "neutral"
+          }
+        }
+      );
+    });
 
     nodes[insightId] = {
       id: insightId,
@@ -1365,7 +1661,7 @@ export function buildWireframeDocFromBlueprint(
     nodes[insightTopId] = makeWrapperFrame(
       insightTopId,
       insightId,
-      [insightHeadingId, chartCardId, goalCardId],
+      [insightHeadingId, ...sideRowIds],
       "VERTICAL",
       { gapToken: "space.gap.sm" }
     );
@@ -1373,7 +1669,7 @@ export function buildWireframeDocFromBlueprint(
     nodes[insightHeadingId] = makeTextNode(
       insightHeadingId,
       insightTopId,
-      idx === 0 ? "요일별 일정 비중" : idx === 1 ? "매칭 분포" : "달성 추이",
+      sc.sidePanelTitle || `${cleanScreenName} 세부 정보`,
       {
         textColorToken: "color.text.primary",
         fontSizeToken: "font.size.heading",
@@ -1381,104 +1677,27 @@ export function buildWireframeDocFromBlueprint(
       }
     );
 
-    nodes[chartCardId] = {
-      id: chartCardId,
-      name: chartCardId,
-      type: "FRAME",
-      parentId: insightTopId,
-      childrenIds: [chartTitleId],
-      locked: false,
-      visible: true,
-      position: { x: 0, y: 0 },
-      size: { width: 0, height: 0, widthMode: "FILL", heightMode: "HUG" },
-      autoLayout: {
-        enabled: true,
-        direction: "VERTICAL",
-        gapToken: "space.gap.sm",
-        paddingXToken: "space.padding.buttonX",
-        paddingYToken: "space.padding.buttonY",
-        alignMain: "START",
-        alignCross: "STRETCH"
-      },
-      styleTokens: {
-        fillToken: "color.bg.canvas",
-        strokeToken: "color.border",
-        radiusToken: "radius.button"
-      },
-      visual: {
-        variant: "chart",
-        bars: buildDomainBars(idx, sc.key),
-        accentTone: "brand"
-      }
-    };
-
-    nodes[chartTitleId] = makeTextNode(
-      chartTitleId,
-      chartCardId,
-      idx === 0 ? "화 · 목 집중 구간" : idx === 1 ? "오후 시간대 매칭 92%" : "목표 도달 예측",
-      {
-        textColorToken: "color.text.primary",
-        fontSizeToken: "font.size.body",
-        fontWeight: 600
-      },
-      {
-        widthMode: "FILL",
-        visual: {
-          subtext: "최근 4주 기록 기준",
-          metricRight: "+14%",
-          accentTone: "neutral"
-        }
-      }
-    );
-
-    nodes[goalCardId] = {
-      id: goalCardId,
-      name: goalCardId,
-      type: "FRAME",
-      parentId: insightTopId,
-      childrenIds: [goalTitleId],
-      locked: false,
-      visible: true,
-      position: { x: 0, y: 0 },
-      size: { width: 0, height: 0, widthMode: "FILL", heightMode: "HUG" },
-      autoLayout: {
-        enabled: true,
-        direction: "VERTICAL",
-        gapToken: "space.gap.sm",
-        paddingXToken: "space.padding.buttonX",
-        paddingYToken: "space.padding.buttonY",
-        alignMain: "START",
-        alignCross: "STRETCH"
-      },
-      styleTokens: {
-        fillToken: "color.bg.canvas",
-        strokeToken: "color.border",
-        radiusToken: "radius.button"
-      },
-      visual: {
-        progressPct: 84,
-        accentTone: "brand"
-      }
-    };
-
-    nodes[goalTitleId] = makeTextNode(
-      goalTitleId,
-      goalCardId,
-      "이번 주 진척도",
-      {
-        textColorToken: "color.text.primary",
-        fontSizeToken: "font.size.body",
-        fontWeight: 600
-      },
-      {
-        widthMode: "FILL",
-        visual: {
-          subtext: "계획한 주요 항목 84% 반영됨",
-          metricRight: "84%",
-          accentTone: "neutral"
-        }
-      }
-    );
+    const nextTargetIdx = sc.nextScreenKey
+      ? screens.findIndex((cand) => cand.key === sc.nextScreenKey)
+      : -1;
+    const insightActionBinding =
+      nextTargetIdx >= 0 && nextTargetIdx !== idx
+        ? {
+            actionId: `act-${insightBtnId}`,
+            trigger: "onClick" as const,
+            behavior: "NAVIGATE_PAGE" as const,
+            targetNodeId: screenIds[nextTargetIdx],
+            targetPageId: pageIds[nextTargetIdx],
+            transitionPreset: "SLIDE_OVER" as const,
+            feedbackText: `'${screens[nextTargetIdx].pageName}' 화면으로 이동합니다.`
+          }
+        : {
+            actionId: `act-${insightBtnId}`,
+            trigger: "onClick" as const,
+            behavior: "MUTATE_ITEM" as const,
+            targetNodeId: listId,
+            feedbackText: `'${sc.pageName}' 세부 패널 상태를 갱신했어요.`
+          };
 
     nodes[insightBtnId] = {
       id: insightBtnId,
@@ -1507,14 +1726,8 @@ export function buildWireframeDocFromBlueprint(
         fontSizeToken: "font.size.body",
         fontWeight: 600
       },
-      textContent: "요약 새로고침",
-      actionBinding: {
-        actionId: `act-${insightBtnId}`,
-        trigger: "onClick",
-        behavior: "MUTATE_ITEM",
-        targetNodeId: listId,
-        feedbackText: `'${sc.pageName}' 요약 인사이트를 최신 상태로 갱신했어요.`
-      }
+      textContent: sc.sidePanelActionLabel || `${cleanScreenName} 갱신`,
+      actionBinding: insightActionBinding
     };
 
     nodes[bodySplitId] = makeWrapperFrame(bodySplitId, mainColId, [listId, insightId], "HORIZONTAL", {
@@ -1741,6 +1954,7 @@ export function buildWireframeDocFromBlueprint(
     version: "1.1.0",
     projectName: blueprint.projectName,
     workspaceStage: "wireframe",
+    flowchart: existingDoc?.flowchart,
     chatHistory: existingDoc?.chatHistory ?? [],
     activePageId: pageIds[0],
     activeThemeModeId: activeModeId,
@@ -1767,4 +1981,133 @@ export function buildWireframeDocFromBlueprint(
   }
 
   return doc;
+}
+
+export function blueprintToFlowchart(
+  bp: WireframeBlueprint,
+  planPrompt: string,
+  summary?: string
+): FlowchartSpec {
+  const list = bp.screens.slice(0, 8);
+  const nodes: FlowchartNodeSpec[] = list.map((sc, idx) => {
+    const id = `flow_${sc.key.replace(/[^a-zA-Z0-9_-]/g, "") || idx + 1}`;
+    const nextIds: string[] = [];
+    if (idx + 1 < list.length) {
+      const nextKey = list[idx + 1].key.replace(/[^a-zA-Z0-9_-]/g, "") || String(idx + 2);
+      nextIds.push(`flow_${nextKey}`);
+    } else if (list.length >= 2) {
+      const firstKey = list[0].key.replace(/[^a-zA-Z0-9_-]/g, "") || "1";
+      nextIds.push(`flow_${firstKey}`);
+    }
+    return {
+      id,
+      pageName: sc.pageName,
+      roleSummary: sc.subtitle,
+      layoutKind: (sc.layoutKind ?? "workspace_editor") as FlowchartLayoutKind,
+      features: sc.items.slice(0, 4).map((it) => it.title),
+      modalTitle: sc.modal?.title ?? (idx === 0 ? bp.modal.title : undefined),
+      nextIds,
+      entryPoint: idx === 0,
+      position: {
+        x: 56 + (idx % 3) * 390,
+        y: 48 + Math.floor(idx / 3) * 450
+      }
+    };
+  });
+
+  return {
+    projectName: bp.projectName,
+    planPrompt,
+    summary:
+      summary ||
+      `${nodes.length}개 화면과 화면 전환 흐름을 생성했어요. 노드를 추가·삭제·연결한 뒤 와이어프레임으로 넘기세요.`,
+    nodes,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export function buildWireframeFromFlowchart(
+  flowchart: FlowchartSpec,
+  existingDoc?: FigmaDocument
+): FigmaDocument {
+  const cleanNodes = flowchart.nodes.slice(0, 10);
+  const fbBp = synthesizeBlueprintFromPlan(flowchart.planPrompt || flowchart.projectName);
+
+  const screens: WireframeScreenSpec[] = cleanNodes.map((fn, idx) => {
+    const fbScreen = fbBp.screens[idx] ?? fbBp.screens[idx % fbBp.screens.length];
+    const cleanTitle = fn.pageName.replace(/^\d+\.\s*/, "").trim() || `화면 ${idx + 1}`;
+    const numberedPageName = `${idx + 1}. ${cleanTitle}`;
+    const nextTargetId = fn.nextIds.find((nid) => cleanNodes.some((candidate) => candidate.id === nid));
+    const nextTargetNode = nextTargetId ? cleanNodes.find((candidate) => candidate.id === nextTargetId) : undefined;
+    const features = fn.features.filter((f) => f.trim().length > 0);
+    const items = (features.length > 0 ? features : fbScreen.items.map((it) => it.title))
+      .slice(0, 5)
+      .map((f, fIdx) => {
+        const fbItem = fbScreen.items[fIdx] ?? fbScreen.items[0];
+        return {
+          title: f,
+          badge: fbItem?.badge ?? (fIdx === 0 ? "핵심" : "구성"),
+          rowActionLabel: fbItem?.rowActionLabel ?? "편집"
+        };
+      });
+
+    return {
+      key: fn.id.replace(/^flow_/, "") || `screen_${idx + 1}`,
+      pageName: numberedPageName,
+      layoutKind: fn.layoutKind ?? fbScreen.layoutKind ?? "workspace_editor",
+      title: cleanTitle,
+      subtitle: fn.roleSummary.trim() || fbScreen.subtitle,
+      searchPlaceholder: `${cleanTitle} 검색...`,
+      filterLabel: fbScreen.filterLabel,
+      primaryCtaLabel: fn.modalTitle?.trim() ? `+ ${fn.modalTitle.trim()}` : fbScreen.primaryCtaLabel,
+      kpis: fbScreen.kpis,
+      items,
+      sidePanelTitle: nextTargetNode ? "연결 흐름 & 핵심 속성" : fbScreen.sidePanelTitle,
+      sidePanelActionLabel: nextTargetNode
+        ? `다음: ${nextTargetNode.pageName.replace(/^\d+\.\s*/, "")} →`
+        : fbScreen.sidePanelActionLabel,
+      sidePanelRows: [
+        {
+          label: "레이아웃 유형",
+          value: fn.layoutKind,
+          note: fn.entryPoint ? "시작 진입 화면" : "흐름도 연결 화면"
+        },
+        {
+          label: "포함 기능",
+          value: `${items.length}개 블록`,
+          note: items[0]?.title ?? cleanTitle
+        },
+        {
+          label: "다음 이동",
+          value: nextTargetNode ? nextTargetNode.pageName.replace(/^\d+\.\s*/, "") : "종료 / 복귀",
+          note: fn.modalTitle?.trim() ? `모달: ${fn.modalTitle}` : "전용 모달 포함"
+        }
+      ],
+      emptyMessage: fbScreen.emptyMessage,
+      loadingMessage: fbScreen.loadingMessage,
+      errorMessage: fbScreen.errorMessage,
+      modal: fn.modalTitle?.trim()
+        ? {
+            title: fn.modalTitle.trim(),
+            description: `${cleanTitle} 화면에서 '${fn.modalTitle.trim()}' 작업을 입력하고 반영합니다.`,
+            inputPlaceholder: `${fn.modalTitle.trim()} 내용 입력...`,
+            submitLabel: "반영"
+          }
+        : fbScreen.modal,
+      nextScreenKey: nextTargetNode
+        ? nextTargetNode.id.replace(/^flow_/, "")
+        : undefined
+    };
+  });
+
+  const bp: WireframeBlueprint = {
+    projectName: flowchart.projectName.trim() || fbBp.projectName,
+    screens,
+    modal: screens[0]?.modal ?? fbBp.modal
+  };
+
+  return buildWireframeDocFromBlueprint(bp, {
+    ...(existingDoc ?? ({} as FigmaDocument)),
+    flowchart
+  });
 }

@@ -10,6 +10,7 @@ import {
   type ChatMentionItem,
   type CloudRelayStatus,
   type FigmaDocument,
+  type FlowchartSpec,
   type LintReport,
   type NodeAiSuggestions,
   type NodeMotionConfig,
@@ -370,6 +371,8 @@ interface FigmaStoreState {
   setRightLinksExpanded: (expanded: boolean) => void;
   setLayersTreeExpanded: (expanded: boolean) => void;
   sendStudioChat: (message: string, targetNodeIds?: string[]) => void;
+  updateFlowchart: (flowchart: FlowchartSpec) => void;
+  buildWireframeFromFlowchart: () => void;
   applyDesignSkin: (stylePrompt?: string) => void;
   startNewChatProject: () => void;
   setWorkspaceStage: (stage: WorkspaceStage) => void;
@@ -1781,6 +1784,29 @@ export const useFigmaStore = create<FigmaStoreState>((set, get) => ({
       inspectorDraft: ""
     });
     get().sendMessage({ type: "START_NEW_CHAT_PROJECT" });
+  },
+
+  updateFlowchart: (flowchart) => {
+    set((state) => ({
+      doc: state.doc
+        ? {
+            ...state.doc,
+            flowchart
+          }
+        : state.doc
+    }));
+    get().sendMessage({ type: "UPDATE_FLOWCHART", flowchart });
+  },
+
+  buildWireframeFromFlowchart: () => {
+    set({
+      chatProgress: {
+        status: "generating",
+        stage: "wireframe",
+        message: "확정된 흐름도로 전 페이지 와이어프레임을 생성하고 있습니다..."
+      }
+    });
+    get().sendMessage({ type: "BUILD_WIREFRAME_FROM_FLOWCHART" });
   },
 
   setWorkspaceStage: (stage) => {

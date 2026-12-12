@@ -16,6 +16,9 @@ import {
   type DesignStyleLanguage,
   type FigmaDocument,
   type FigmaNode,
+  type FlowchartLayoutKind,
+  type FlowchartNodeSpec,
+  type FlowchartSpec,
   type NodeMotionConfig,
   type ReferenceCard,
   type ThemeMode
@@ -36,9 +39,14 @@ import {
   researchDesignBenchmarksForPlan
 } from "./reference-extractor.js";
 import {
+  blueprintToFlowchart,
   buildWireframeDocFromBlueprint,
+  buildWireframeFromFlowchart,
   synthesizeBlueprintFromPlan,
-  type WireframeBlueprint
+  type ScreenLayoutKind,
+  type WireframeBlueprint,
+  type WireframeScreenSpec,
+  type WireframeSideRow
 } from "./wireframe-generator.js";
 
 export interface AiExecutionOutcome {
@@ -48,10 +56,10 @@ export interface AiExecutionOutcome {
 
 export const ANTI_AI_SLOP_PROMPT_RULES = [
   "STRICT ANTI-AI-SLOP DISCIPLINE (Write like a senior product designer shipping real software, NOT generic AI output):",
-  "- FORBIDDEN buzzwords & filler copy: NEVER use 'AI 스마트', 'AI 실시간', '최적화 제안', '혁신적', '차세대', '올인원', 'Studio Flow', 'Live Workspace', 'Feature Highlight', '핵심 작업 #1', or 'lorem ipsum'.",
-  "- GROUNDED KOREAN UX COPY: Use concrete domain nouns, real timestamps, locations, KRW currency figures, short crisp verbs (e.g. '과목 추가', '예산 설정', '일정 확정'), and 2~5 word badge labels.",
-  "- VISUAL RESTRAINT: Never default to generic purple-cyan neon glows or sparkle cliché branding unless explicitly requested. Anchor on calm high-contrast neutrals + ONE restrained accent color + clear spacing.",
-  "- GROUNDED REFERENCE DISCIPLINE: Align hierarchy, padding density, radius, and tone directly to the researched real-product benchmark references."
+  "- FORBIDDEN buzzwords & template leakage: NEVER use 'AI 스마트', 'AI 실시간', '최적화 제안', '혁신적', '차세대', '올인원', 'Studio Flow', 'Live Workspace', 'Feature Highlight', 'Sarah Chen', 'Acme', '주문 결제', '장바구니', '요일별 일정 비중', '이번 주 진척도 84%', '+12.4% vs last month', or 'lorem ipsum'.",
+  "- GROUNDED KOREAN UX COPY: Use concrete domain nouns, real endpoints/metrics/states specific ONLY to the user's requested product, short crisp verbs (2~5 words), and meaningful badges.",
+  "- LAYOUT DIVERSITY: Do NOT repeat a uniform 3-card KPI grid on every screen. Tailor each screen's layoutKind to its actual job (chat_onboarding, workspace_editor, gallery_compare, audit_checklist, mobile_relay, ledger_split) and omit emoji clutter.",
+  "- VISUAL RESTRAINT: Anchor on calm high-contrast neutrals + ONE restrained domain accent + clear whitespace instead of purple-cyan neon glows or nested card prisons."
 ].join("\n");
 
 const suggestionCache = new Map<
@@ -1134,10 +1142,9 @@ export async function interpretMotionPromptWithAi(
   return { motion: finalMotion, engine };
 }
 
-export async function generateWireframeFromPlan(
-  planPrompt: string,
-  options?: { skipChatAppend?: boolean }
-): Promise<{ doc: FigmaDocument; engine: string; summary: string }> {
+async function synthesizePlanBlueprint(
+  planPrompt: string
+): Promise<{ blueprint: WireframeBlueprint; engine: string }> {
   const cleanPlan = planPrompt.trim();
   const existingSnapshot = await mutateDocSerialized((doc) => ({
     references: doc.references ?? []
@@ -1151,16 +1158,27 @@ export async function generateWireframeFromPlan(
     .map((r) => `${r.title} (${r.layoutPattern}, pad=${r.metrics.paddingCard}, radius=${r.metrics.radiusCard})`)
     .join(" | ");
 
+  const validLayoutKinds = new Set<ScreenLayoutKind>([
+    "chat_onboarding",
+    "workspace_editor",
+    "gallery_compare",
+    "audit_checklist",
+    "mobile_relay",
+    "ledger_split"
+  ]);
+  const bannedLeakRe = /주문\s*결제|장바구니|요일별\s*일정|화\s*·\s*목\s*집중|이번\s*주\s*진척도\s*84%|lorem\s+ipsum/i;
+
   const aiPrompt = [
     ANTI_AI_SLOP_PROMPT_RULES,
     `Researched benchmark references: ${refContext}`,
-    "Design a clean 3-screen + 1-modal Korean product architecture blueprint grounded in real-world UX copy and the researched references above.",
+    "Design a COMPLETE, DETAILED multi-page Korean product architecture covering EVERY core page & workflow implied by the user plan (generate 4 to 7 distinct full-screen pages + per-screen modals; NEVER truncate to a 3-page toy summary).",
+    "Each screen MUST provide 4 concrete domain-specific items, 2 realistic KPI metrics, a distinct layoutKind ('chat_onboarding'|'workspace_editor'|'gallery_compare'|'audit_checklist'|'mobile_relay'|'ledger_split'), sidePanelTitle, sidePanelActionLabel, 3 sidePanelRows, and its own modal spec.",
     `User plan: ${cleanPlan}`,
     "Return ONLY one JSON object (no markdown):",
-    '{"projectName":"Short Grounded App Name","screens":[{"key":"home","pageName":"1. Screen Name","title":"Concise Heading","subtitle":"1-line concrete subtitle without buzzwords","searchPlaceholder":"Search placeholder","filterLabel":"Filter","primaryCtaLabel":"+ Create","kpis":[{"label":"Metric","value":"12","delta":"+2"}],"items":[{"title":"Entity Name · Context · Numeric Detail","badge":"Status","rowActionLabel":"Detail"},{"title":"Entity Name · Context · Numeric Detail","badge":"Tag","rowActionLabel":"Manage"}],"emptyMessage":"Empty state Korean text","loadingMessage":"Loading state Korean text","errorMessage":"Error state Korean text"}],"modal":{"title":"Modal Title","description":"1-line modal description","inputPlaceholder":"Input placeholder","submitLabel":"Submit"}}'
+    '{"projectName":"Short Grounded App Name","screens":[{"key":"page_key","pageName":"1. Screen Name","layoutKind":"workspace_editor","title":"Concise Heading","subtitle":"1-line concrete subtitle","searchPlaceholder":"Search placeholder","filterLabel":"Filter","primaryCtaLabel":"+ Create","kpis":[{"label":"Metric","value":"42","delta":"Status"},{"label":"Metric 2","value":"8/8","delta":"Verified"}],"items":[{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"},{"title":"Entity · Detail · State","badge":"Status","rowActionLabel":"Action"}],"sidePanelTitle":"Inspector Title","sidePanelActionLabel":"Panel CTA","sidePanelRows":[{"label":"Field 1","value":"Value 1","note":"Context"},{"label":"Field 2","value":"Value 2","note":"Context"},{"label":"Field 3","value":"Value 3","note":"Context"}],"emptyMessage":"Empty state Korean text","loadingMessage":"Loading state Korean text","errorMessage":"Error state Korean text","modal":{"title":"Screen Modal Title","description":"1-line modal description","inputPlaceholder":"Input placeholder","submitLabel":"Submit"}}],"modal":{"title":"Modal Title","description":"1-line modal description","inputPlaceholder":"Input placeholder","submitLabel":"Submit"}}'
   ].join("\n");
 
-  const { json, agentLabel } = await runAgentJsonPrompt(aiPrompt, 24000);
+  const { json, agentLabel } = await runAgentJsonPrompt(aiPrompt, 36000);
   const fallbackBp = synthesizeBlueprintFromPlan(cleanPlan);
   let chosenBp: WireframeBlueprint = fallbackBp;
   let engine = `${agentLabel} (Wireframe Planner)`;
@@ -1172,22 +1190,56 @@ export async function generateWireframeFromPlan(
     json.screens.length >= 2
   ) {
     const parsedScreens = json.screens
-      .slice(0, 3)
+      .slice(0, 7)
       .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
       .map((s, idx) => {
-        const fbScreen = fallbackBp.screens[idx] ?? fallbackBp.screens[0];
+        const fbScreen = fallbackBp.screens[idx] ?? fallbackBp.screens[idx % fallbackBp.screens.length];
         const rawKpis = Array.isArray(s.kpis) ? s.kpis : fbScreen.kpis;
         const rawItems = Array.isArray(s.items) ? s.items : fbScreen.items;
+        const rawSideRows = Array.isArray(s.sidePanelRows) ? s.sidePanelRows : fbScreen.sidePanelRows ?? [];
+        const rawKind = typeof s.layoutKind === "string" ? (s.layoutKind as ScreenLayoutKind) : undefined;
+        const sm = (s.modal && typeof s.modal === "object" ? s.modal : null) as Record<string, unknown> | null;
+
+        const cleanItems = rawItems
+          .slice(0, 5)
+          .map((it: unknown, iIdx: number) => {
+            const io = (it && typeof it === "object" ? it : {}) as Record<string, unknown>;
+            const fbi = fbScreen.items[iIdx] ?? fbScreen.items[0];
+            const rawTitle = typeof io.title === "string" ? io.title.trim() : "";
+            const title = rawTitle && !bannedLeakRe.test(rawTitle) ? rawTitle : fbi.title;
+            return {
+              title,
+              badge: typeof io.badge === "string" && io.badge.trim() ? io.badge.trim() : fbi.badge,
+              rowActionLabel:
+                typeof io.rowActionLabel === "string" && io.rowActionLabel.trim()
+                  ? io.rowActionLabel.trim()
+                  : fbi.rowActionLabel
+            };
+          });
+
+        const sidePanelRows: WireframeSideRow[] = rawSideRows.slice(0, 3).map((sr: unknown, sIdx: number) => {
+          const sro = (sr && typeof sr === "object" ? sr : {}) as Record<string, unknown>;
+          const fbsr = fbScreen.sidePanelRows?.[sIdx];
+          return {
+            label: typeof sro.label === "string" && sro.label.trim() ? sro.label.trim() : fbsr?.label ?? `항목 ${sIdx + 1}`,
+            value: typeof sro.value === "string" && sro.value.trim() ? sro.value.trim() : fbsr?.value ?? "구성 완료",
+            note: typeof sro.note === "string" && sro.note.trim() ? sro.note.trim() : fbsr?.note
+          };
+        });
+
         return {
           key: typeof s.key === "string" && s.key.trim() ? s.key.trim() : `screen${idx + 1}`,
           pageName:
             typeof s.pageName === "string" && s.pageName.trim()
               ? s.pageName.trim()
               : fbScreen.pageName,
+          layoutKind: rawKind && validLayoutKinds.has(rawKind) ? rawKind : fbScreen.layoutKind,
           title:
-            typeof s.title === "string" && s.title.trim() ? s.title.trim() : fbScreen.title,
+            typeof s.title === "string" && s.title.trim() && !bannedLeakRe.test(s.title)
+              ? s.title.trim()
+              : fbScreen.title,
           subtitle:
-            typeof s.subtitle === "string" && s.subtitle.trim()
+            typeof s.subtitle === "string" && s.subtitle.trim() && !bannedLeakRe.test(s.subtitle)
               ? s.subtitle.trim()
               : fbScreen.subtitle,
           searchPlaceholder:
@@ -1202,7 +1254,7 @@ export async function generateWireframeFromPlan(
             typeof s.primaryCtaLabel === "string" && s.primaryCtaLabel.trim()
               ? s.primaryCtaLabel.trim()
               : fbScreen.primaryCtaLabel,
-          kpis: rawKpis.slice(0, 3).map((k: unknown, kIdx: number) => {
+          kpis: rawKpis.slice(0, 2).map((k: unknown, kIdx: number) => {
             const ko = (k && typeof k === "object" ? k : {}) as Record<string, unknown>;
             const fbk = fbScreen.kpis[kIdx] ?? fbScreen.kpis[0];
             return {
@@ -1211,18 +1263,16 @@ export async function generateWireframeFromPlan(
               delta: typeof ko.delta === "string" && ko.delta.trim() ? ko.delta.trim() : fbk.delta
             };
           }),
-          items: rawItems.slice(0, 2).map((it: unknown, iIdx: number) => {
-            const io = (it && typeof it === "object" ? it : {}) as Record<string, unknown>;
-            const fbi = fbScreen.items[iIdx] ?? fbScreen.items[0];
-            return {
-              title: typeof io.title === "string" && io.title.trim() ? io.title.trim() : fbi.title,
-              badge: typeof io.badge === "string" && io.badge.trim() ? io.badge.trim() : fbi.badge,
-              rowActionLabel:
-                typeof io.rowActionLabel === "string" && io.rowActionLabel.trim()
-                  ? io.rowActionLabel.trim()
-                  : fbi.rowActionLabel
-            };
-          }),
+          items: cleanItems,
+          sidePanelTitle:
+            typeof s.sidePanelTitle === "string" && s.sidePanelTitle.trim() && !bannedLeakRe.test(s.sidePanelTitle)
+              ? s.sidePanelTitle.trim()
+              : fbScreen.sidePanelTitle,
+          sidePanelActionLabel:
+            typeof s.sidePanelActionLabel === "string" && s.sidePanelActionLabel.trim()
+              ? s.sidePanelActionLabel.trim()
+              : fbScreen.sidePanelActionLabel,
+          sidePanelRows,
           emptyMessage:
             typeof s.emptyMessage === "string" && s.emptyMessage.trim()
               ? s.emptyMessage.trim()
@@ -1234,16 +1284,44 @@ export async function generateWireframeFromPlan(
           errorMessage:
             typeof s.errorMessage === "string" && s.errorMessage.trim()
               ? s.errorMessage.trim()
-              : fbScreen.errorMessage
+              : fbScreen.errorMessage,
+          ...(sm
+            ? {
+                modal: {
+                  title: typeof sm.title === "string" && sm.title.trim() ? sm.title.trim() : fbScreen.modal?.title ?? fbScreen.title,
+                  description: typeof sm.description === "string" && sm.description.trim() ? sm.description.trim() : fbScreen.modal?.description ?? fbScreen.subtitle,
+                  inputPlaceholder: typeof sm.inputPlaceholder === "string" && sm.inputPlaceholder.trim() ? sm.inputPlaceholder.trim() : fbScreen.modal?.inputPlaceholder ?? fbScreen.searchPlaceholder,
+                  submitLabel: typeof sm.submitLabel === "string" && sm.submitLabel.trim() ? sm.submitLabel.trim() : fbScreen.modal?.submitLabel ?? "확인"
+                }
+              }
+            : fbScreen.modal
+              ? { modal: fbScreen.modal }
+              : {})
         };
       });
+
+    // LLM이 3개 이하의 축약된 화면만 반환한 경우, 도메인 필수 나머지 페이지까지 보충해 전체 화면 커버리지를 보장합니다.
+    const finalScreens: WireframeScreenSpec[] = [...parsedScreens];
+    if (finalScreens.length < fallbackBp.screens.length) {
+      const seenKeys = new Set(finalScreens.map((s) => s.key));
+      for (const fbSc of fallbackBp.screens) {
+        if (finalScreens.length >= 6) break;
+        if (!seenKeys.has(fbSc.key) && !finalScreens.some((s) => s.pageName === fbSc.pageName)) {
+          finalScreens.push({
+            ...fbSc,
+            pageName: `${finalScreens.length + 1}. ${fbSc.pageName.replace(/^\d+\.\s*/, "")}`
+          });
+          seenKeys.add(fbSc.key);
+        }
+      }
+    }
 
     const m = (json.modal && typeof json.modal === "object"
       ? json.modal
       : {}) as Record<string, unknown>;
     chosenBp = {
       projectName: json.projectName.trim(),
-      screens: parsedScreens.length >= 2 ? parsedScreens : fallbackBp.screens,
+      screens: finalScreens.length >= 2 ? finalScreens : fallbackBp.screens,
       modal: {
         title:
           typeof m.title === "string" && m.title.trim()
@@ -1264,14 +1342,253 @@ export async function generateWireframeFromPlan(
       }
     };
   } else {
-    engine = "Local Wireframe Architect";
+    engine = "Local Flow & Wireframe Architect";
   }
 
-  const summary = `기획을 바탕으로 ${chosenBp.screens.length}개 화면(${chosenBp.screens.map((s) => s.pageName).join(" · ")})과 입력 모달 와이어프레임 그래프를 먼저 설계했어요. 흐름을 확인한 뒤 '디자인·레퍼런스 입히기'를 눌러 스타일을 입혀보세요!`;
+  return { blueprint: chosenBp, engine };
+}
+
+export async function generateFlowchartFromPlan(
+  planPrompt: string,
+  options?: { skipChatAppend?: boolean }
+): Promise<{ doc: FigmaDocument; flowchart: FlowchartSpec; engine: string; summary: string }> {
+  const cleanPlan = planPrompt.trim();
+  const { blueprint, engine } = await synthesizePlanBlueprint(cleanPlan);
+  const summary = `기획을 분석해 ${blueprint.screens.length}개 화면 흐름도(${blueprint.screens.map((s) => s.pageName).join(" → ")})를 먼저 구성했어요. 여기서 화면 노드를 직접 추가·삭제·연결한 뒤 '와이어프레임 짜기'를 눌러주세요.`;
+  const flowchart = blueprintToFlowchart(blueprint, cleanPlan, summary);
 
   const nextDoc = await mutateDocSerialized((prevDoc) => {
     const prevSnapshot = JSON.parse(JSON.stringify(prevDoc)) as FigmaDocument;
-    const next = buildWireframeDocFromBlueprint(chosenBp, prevDoc);
+    prevDoc.projectName = blueprint.projectName;
+    prevDoc.workspaceStage = "flowchart";
+    prevDoc.flowchart = flowchart;
+    prevDoc.designInterview = undefined;
+    const now = new Date().toISOString();
+    prevDoc.chatHistory = options?.skipChatAppend
+      ? [...(prevDoc.chatHistory ?? [])]
+      : [
+          ...(prevDoc.chatHistory ?? []),
+          {
+            id: `chat-user-${Date.now().toString(36)}`,
+            role: "user",
+            text: cleanPlan,
+            stage: "chat_onboarding",
+            createdAt: now
+          },
+          {
+            id: `chat-ai-${Date.now().toString(36)}`,
+            role: "assistant",
+            text: `[${engine}] ${summary}`,
+            stage: "flowchart",
+            createdAt: now
+          }
+        ];
+    writeDocAtomic(prevDoc, { recordHistory: true, prevDocSnapshot: prevSnapshot });
+    return prevDoc;
+  });
+
+  return { doc: nextDoc, flowchart, engine, summary };
+}
+
+export async function compileFlowchartToWireframe(): Promise<{
+  doc: FigmaDocument;
+  summary: string;
+}> {
+  const nextDoc = await mutateDocSerialized((prevDoc) => {
+    const prevSnapshot = JSON.parse(JSON.stringify(prevDoc)) as FigmaDocument;
+    const flowchart = prevDoc.flowchart;
+    if (!flowchart || flowchart.nodes.length === 0) {
+      throw new Error("와이어프레임으로 변환할 흐름도 노드가 없습니다.");
+    }
+    const next = buildWireframeFromFlowchart(flowchart, prevDoc);
+    const now = new Date().toISOString();
+    const summary = `확정된 흐름도(${flowchart.nodes.length}개 화면)를 바탕으로 1280×800 풀스크린 와이어프레임과 전환 흐름을 모두 짰어요. 캔버스·채팅에서 구조를 수정한 뒤 '실제 프로덕션 UI 생성'을 눌러 완성하세요!`;
+    next.chatHistory = [
+      ...(prevDoc.chatHistory ?? []),
+      {
+        id: `chat-wf-${Date.now().toString(36)}`,
+        role: "assistant",
+        text: `[Flowchart → Wireframe] ${summary}`,
+        stage: "wireframe",
+        createdAt: now
+      }
+    ];
+    writeDocAtomic(next, { recordHistory: true, prevDocSnapshot: prevSnapshot });
+    return next;
+  });
+
+  const summary = `확정된 흐름도(${nextDoc.pages.length}개 페이지)를 바탕으로 와이어프레임 구조를 생성했어요.`;
+  return { doc: nextDoc, summary };
+}
+
+async function editFlowchartViaChat(
+  message: string
+): Promise<{ stage: string; summary: string }> {
+  const trimmed = message.trim();
+  if (/와이어프레임|화면\s*만들|다음\s*단계|확정/i.test(trimmed)) {
+    const out = await compileFlowchartToWireframe();
+    return { stage: "wireframe", summary: out.summary };
+  }
+
+  const curDoc = await mutateDocSerialized((d) => d);
+  const currentFlow = curDoc.flowchart;
+  if (!currentFlow) {
+    const out = await generateFlowchartFromPlan(trimmed);
+    return { stage: "flowchart", summary: out.summary };
+  }
+
+  const validKinds = new Set<FlowchartLayoutKind>([
+    "chat_onboarding",
+    "workspace_editor",
+    "gallery_compare",
+    "audit_checklist",
+    "mobile_relay",
+    "ledger_split"
+  ]);
+
+  const aiPrompt = [
+    ANTI_AI_SLOP_PROMPT_RULES,
+    "The user wants to modify this interactive UI Flowchart (User Flow).",
+    `Current Flowchart JSON: ${JSON.stringify(currentFlow.nodes.map((n) => ({
+      id: n.id,
+      pageName: n.pageName,
+      roleSummary: n.roleSummary,
+      layoutKind: n.layoutKind,
+      features: n.features,
+      modalTitle: n.modalTitle,
+      nextIds: n.nextIds,
+      entryPoint: n.entryPoint
+    })))}`,
+    `User edit request: ${trimmed}`,
+    "Return ONLY one JSON object:",
+    '{"summary":"1-line Korean summary of changes","nodes":[{"id":"flow_id","pageName":"1. Name","roleSummary":"Role","layoutKind":"workspace_editor","features":["Feature 1","Feature 2","Feature 3"],"modalTitle":"Optional Modal","nextIds":["flow_next"],"entryPoint":true}]}'
+  ].join("\n");
+
+  const { json, agentLabel } = await runAgentJsonPrompt(aiPrompt, 24000);
+  let updatedNodes: FlowchartNodeSpec[] | null = null;
+  let summaryText = "";
+  let engine = `${agentLabel} (Flowchart Editor)`;
+
+  if (json && Array.isArray(json.nodes) && json.nodes.length >= 1) {
+    const rawList = json.nodes
+      .slice(0, 10)
+      .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === "object"));
+    const prelimIds = rawList.map((n, i) =>
+      typeof n.id === "string" && n.id.trim() ? n.id.trim() : `flow_step_${i + 1}`
+    );
+    const idSet = new Set(prelimIds);
+    updatedNodes = rawList.map((n, idx) => {
+      const id = prelimIds[idx];
+      const existing = currentFlow.nodes.find((c) => c.id === id) ?? currentFlow.nodes[idx];
+      const rk = typeof n.layoutKind === "string" ? (n.layoutKind as FlowchartLayoutKind) : undefined;
+      return {
+        id,
+        pageName: typeof n.pageName === "string" && n.pageName.trim() ? n.pageName.trim() : existing?.pageName ?? `${idx + 1}. 화면`,
+        roleSummary: typeof n.roleSummary === "string" && n.roleSummary.trim() ? n.roleSummary.trim() : existing?.roleSummary ?? "핵심 화면",
+        layoutKind: rk && validKinds.has(rk) ? rk : existing?.layoutKind ?? "workspace_editor",
+        features: Array.isArray(n.features)
+          ? n.features.filter((f): f is string => typeof f === "string" && f.trim().length > 0).slice(0, 5)
+          : existing?.features ?? ["핵심 목록", "검색 필터"],
+        modalTitle: typeof n.modalTitle === "string" && n.modalTitle.trim() ? n.modalTitle.trim() : undefined,
+        nextIds: Array.isArray(n.nextIds)
+          ? n.nextIds.filter((tid): tid is string => typeof tid === "string" && idSet.has(tid) && tid !== id)
+          : existing?.nextIds.filter((tid) => idSet.has(tid)) ?? [],
+        entryPoint: idx === 0 || Boolean(n.entryPoint),
+        position: existing?.position ?? {
+          x: 64 + (idx % 3) * 380,
+          y: 56 + Math.floor(idx / 3) * 330
+        }
+      };
+    });
+    summaryText =
+      typeof json.summary === "string" && json.summary.trim()
+        ? json.summary.trim()
+        : `요청을 반영해 흐름도를 ${updatedNodes.length}개 화면으로 수정했어요.`;
+  }
+
+  if (!updatedNodes) {
+    engine = "Local Flowchart Editor";
+    const cloned = currentFlow.nodes.map((n) => ({ ...n, features: [...n.features], nextIds: [...n.nextIds] }));
+    if (/(제거|삭제|빼|없애)/i.test(trimmed) && cloned.length > 1) {
+      const targetIdx = cloned.findIndex((n) => {
+        const clean = n.pageName.replace(/^\d+\.\s*/, "");
+        return clean.split(/\s+/).some((tok) => tok.length >= 2 && trimmed.includes(tok));
+      });
+      const removeIdx = targetIdx >= 0 ? targetIdx : cloned.length - 1;
+      const removed = cloned.splice(removeIdx, 1)[0];
+      for (const node of cloned) {
+        node.nextIds = node.nextIds.filter((id) => id !== removed.id);
+      }
+      updatedNodes = cloned.map((n, idx) => ({
+        ...n,
+        pageName: `${idx + 1}. ${n.pageName.replace(/^\d+\.\s*/, "")}`,
+        entryPoint: idx === 0
+      }));
+      summaryText = `'${removed.pageName}' 노드를 흐름도에서 제거했어요 (남은 화면 ${updatedNodes.length}개).`;
+    } else {
+      const nameMatch = trimmed.match(/['"]([^'"]+)['"]|([가-힣a-zA-Z0-9\s]{2,18})(?=\s*(?:화면|페이지|단계)?\s*(?:추가|넣어|만들))/);
+      const rawNewName = (nameMatch?.[1] || nameMatch?.[2] || "신규 검토").trim();
+      const newId = `flow_custom_${Date.now().toString(36)}`;
+      const prevLast = cloned[cloned.length - 1];
+      if (prevLast && !prevLast.nextIds.includes(newId)) {
+        prevLast.nextIds.push(newId);
+      }
+      cloned.push({
+        id: newId,
+        pageName: `${cloned.length + 1}. ${rawNewName}`,
+        roleSummary: trimmed,
+        layoutKind: "audit_checklist",
+        features: [`${rawNewName} 목록`, `${rawNewName} 상세 검수`, "상태 업데이트"],
+        modalTitle: `${rawNewName} 설정`,
+        nextIds: cloned[0] ? [cloned[0].id] : [],
+        entryPoint: false,
+        position: {
+          x: 64 + (cloned.length % 3) * 380,
+          y: 56 + Math.floor(cloned.length / 3) * 330
+        }
+      });
+      updatedNodes = cloned;
+      summaryText = `'${rawNewName}' 화면 노드를 흐름도에 추가하고 연결했어요 (총 ${updatedNodes.length}개 화면).`;
+    }
+  }
+
+  await mutateDocSerialized((doc) => {
+    const prevSnapshot = JSON.parse(JSON.stringify(doc)) as FigmaDocument;
+    if (doc.flowchart && updatedNodes) {
+      doc.flowchart = {
+        ...doc.flowchart,
+        summary: summaryText,
+        nodes: updatedNodes,
+        updatedAt: new Date().toISOString()
+      };
+    }
+    const now = new Date().toISOString();
+    doc.chatHistory = [
+      ...(doc.chatHistory ?? []),
+      { id: `chat-user-${Date.now().toString(36)}`, role: "user", text: trimmed, stage: "flowchart", createdAt: now },
+      { id: `chat-ai-${Date.now().toString(36)}`, role: "assistant", text: `[${engine}] ${summaryText}`, stage: "flowchart", createdAt: now }
+    ];
+    writeDocAtomic(doc, { recordHistory: true, prevDocSnapshot: prevSnapshot });
+  });
+
+  return { stage: "flowchart", summary: summaryText };
+}
+
+export async function generateWireframeFromPlan(
+  planPrompt: string,
+  options?: { skipChatAppend?: boolean }
+): Promise<{ doc: FigmaDocument; engine: string; summary: string }> {
+  const cleanPlan = planPrompt.trim();
+  const { blueprint: chosenBp, engine } = await synthesizePlanBlueprint(cleanPlan);
+  const summary = `기획을 바탕으로 ${chosenBp.screens.length}개 화면(${chosenBp.screens.map((s) => s.pageName).join(" · ")})과 입력 모달 와이어프레임 그래프를 먼저 설계했어요. 흐름을 확인한 뒤 '디자인·레퍼런스 입히기'를 눌러 스타일을 입혀보세요!`;
+  const flowchart = blueprintToFlowchart(chosenBp, cleanPlan, summary);
+
+  const nextDoc = await mutateDocSerialized((prevDoc) => {
+    const prevSnapshot = JSON.parse(JSON.stringify(prevDoc)) as FigmaDocument;
+    const next = buildWireframeDocFromBlueprint(chosenBp, {
+      ...prevDoc,
+      flowchart
+    });
     const now = new Date().toISOString();
     next.chatHistory = options?.skipChatAppend
       ? [...(prevDoc.chatHistory ?? [])]
@@ -1492,85 +1809,27 @@ export async function handleStudioChatTurn(
   const curDoc = await mutateDocSerialized((doc) => doc);
   const stage = curDoc.workspaceStage ?? "styled_design";
 
-  if (stage === "chat_onboarding" || curDoc.pages.length === 0) {
+  if (stage === "chat_onboarding" || (!curDoc.flowchart && curDoc.pages.length === 0)) {
     const interview = curDoc.designInterview;
 
-    // 건너뛰기 요청 시 즉시 와이어프레임 생성
-    if (/질문\s*없이|건너뛰|스킵/i.test(trimmed) && interview?.planPrompt) {
-      await mutateDocSerialized((doc) => {
-        doc.designInterview = undefined;
-        writeDocAtomic(doc);
-      });
-      const out = await generateWireframeFromPlan(interview.planPrompt);
-      return { stage: "wireframe", summary: out.summary };
-    }
+    // 1단계: 기획 입력 시 즉시 흐름도(User Flow)를 생성해 사용자가 화면 노드를 추가·제거·연결하도록 제공
+    const planText =
+      /질문\s*없이|건너뛰|스킵/i.test(trimmed) && interview?.planPrompt
+        ? interview.planPrompt
+        : trimmed;
+    const flowOut = await generateFlowchartFromPlan(planText);
+    return { stage: "flowchart", summary: flowOut.summary };
+  }
 
-    // 기획 입력 시 되묻는 퀴즈 대신 즉시 도메인 맞춤 시안 3종을 리서치하고 피그마 캔버스에 배치
-    // (우측 'AI 시안 제안' 패널에서 어울리는 시안을 비교·선택 및 추가 제안)
-    const research = await researchDesignBenchmarksForPlan(trimmed);
-    const requestedStyle = detectStyleLanguageFromText(trimmed);
-    const requestedMood = detectColorMoodFromText(trimmed) ?? undefined;
-
-    await mutateDocSerialized((doc) => {
-      for (const m of [...research.themeModes].reverse()) {
-        doc.themeModes = [m, ...doc.themeModes.filter((x) => x.modeId !== m.modeId)];
-      }
-      for (const r of [...research.references].reverse()) {
-        doc.references = [r, ...doc.references.filter((x) => x.id !== r.id)];
-      }
-      writeDocAtomic(doc);
-    });
-
-    const wfOut = await generateWireframeFromPlan(trimmed, { skipChatAppend: true });
-    let primaryRef = research.references[0];
-    let primaryMode = research.themeModes[0];
-    let extraThemeModes = research.themeModes;
-    let extraRefs = research.references;
-
-    if (requestedStyle) {
-      const stylePack = buildThemeAndReferenceForStyle({
-        styleLanguage: requestedStyle,
-        colorMood: requestedMood,
-        suffixId: `${requestedStyle}-${Date.now().toString(36)}`
-      });
-      primaryRef = stylePack.reference;
-      primaryMode = stylePack.themeMode;
-      extraRefs = [stylePack.reference, ...research.references];
-      extraThemeModes = [stylePack.themeMode, ...research.themeModes];
-    }
-
-    const summary = `기획을 바탕으로 ${wfOut.doc.pages.length}개 풀스크린 화면·모달을 캔버스에 배치하고, 도메인에 어울리는 시안 ${extraRefs.length}종('${primaryRef?.title ?? "기본 시안"}' 우선 적용)을 옆 시안 제안 패널에 준비했어요.`;
-
-    await mutateDocSerialized((doc) => {
-      const prev = JSON.parse(JSON.stringify(doc)) as FigmaDocument;
-      doc.designInterview = undefined;
-      doc.workspaceStage = "styled_design";
-      for (const m of [...extraThemeModes].reverse()) {
-        doc.themeModes = [m, ...doc.themeModes.filter((x) => x.modeId !== m.modeId)];
-      }
-      for (const r of [...extraRefs].reverse()) {
-        doc.references = [r, ...doc.references.filter((x) => x.id !== r.id)];
-      }
-      if (primaryMode) {
-        doc.activeThemeModeId = primaryMode.modeId;
-      }
-      const now = new Date().toISOString();
-      doc.chatHistory = [
-        ...(doc.chatHistory ?? []),
-        { id: `chat-user-${Date.now().toString(36)}`, role: "user", text: trimmed, stage: "chat_onboarding", createdAt: now },
-        { id: `chat-ai-${Date.now().toString(36)}`, role: "assistant", text: `[${wfOut.engine}] ${summary}`, stage: "styled_design", createdAt: now }
-      ];
-      writeDocAtomic(doc, { recordHistory: true, prevDocSnapshot: prev });
-    });
-
-    return { stage: "styled_design", summary };
+  if (stage === "flowchart") {
+    return editFlowchartViaChat(trimmed);
   }
 
   const taggedIds = resolveMentionedNodeIds(curDoc, trimmed, targetNodeIds);
 
   // @태그로 특정 버튼·컴포넌트가 지정된 경우 전체 스킨/리셋으로 빠지지 않고 해당 컴포넌트만 직접 수정
   if (taggedIds.length === 0) {
-    if (/디자인\s*입|스타일|레퍼런스|테마|컬러|색상|다크|라이트|토스|리니어|stripe|룩|글래스|glass|머터리얼|material|브루탈|brutal|벤토|미니멀/i.test(trimmed)) {
+    if (/프로덕션|디자인\s*입|스타일|레퍼런스|테마|컬러|색상|다크|라이트|토스|리니어|stripe|룩|글래스|glass|머터리얼|material|브루탈|brutal|벤토|미니멀/i.test(trimmed)) {
       const now = new Date().toISOString();
       await mutateDocSerialized((doc) => {
         doc.chatHistory = [
@@ -1589,9 +1848,9 @@ export async function handleStudioChatTurn(
       return { stage: "styled_design", summary: out.summary };
     }
 
-    if (/새로\s*기획|다시\s*짜|전체\s*와이어프레임|새\s*앱/i.test(trimmed)) {
-      const out = await generateWireframeFromPlan(trimmed);
-      return { stage: "wireframe", summary: out.summary };
+    if (/새로\s*기획|다시\s*짜|흐름도\s*다시|새\s*앱/i.test(trimmed)) {
+      const out = await generateFlowchartFromPlan(trimmed);
+      return { stage: "flowchart", summary: out.summary };
     }
   }
 

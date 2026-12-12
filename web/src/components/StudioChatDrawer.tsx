@@ -60,7 +60,11 @@ export function StudioChatDrawer() {
   if (!open || !doc) return null;
 
   const isGenerating = chatProgress.status === "generating";
+  const isFlowchart = doc.workspaceStage === "flowchart";
   const isWireframe = doc.workspaceStage === "wireframe";
+  const buildWireframeFromFlowchart = useFigmaStore(
+    (s) => s.buildWireframeFromFlowchart
+  );
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,10 +76,12 @@ export function StudioChatDrawer() {
     sendStudioChat(fullMessage, targetIds);
   };
 
-  const rightPx = Math.min(
-    typeof window !== "undefined" ? Math.max(16, window.innerWidth - 410) : 600,
-    (inspectorOpen ? 300 : 0) + (moodboardOpen ? 300 : 0) + 16
-  );
+  const rightPx = isFlowchart
+    ? 16
+    : Math.min(
+        typeof window !== "undefined" ? Math.max(16, window.innerWidth - 410) : 600,
+        (inspectorOpen ? 300 : 0) + (moodboardOpen ? 300 : 0) + 16
+      );
 
   return (
     <section
@@ -125,16 +131,29 @@ export function StudioChatDrawer() {
         <div ref={scrollEndRef} />
       </div>
 
+      {isFlowchart && (
+        <div className="px-3 py-2 border-t border-[#3E3E3E] bg-[#252528]">
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => buildWireframeFromFlowchart()}
+            className="w-full h-8 rounded-lg bg-[#0D99FF] hover:bg-[#0B85DF] disabled:opacity-40 text-[11px] font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>② 이 흐름도로 와이어프레임 짜기 →</span>
+          </button>
+        </div>
+      )}
+
       {isWireframe && (
         <div className="px-3 py-2 border-t border-[#3E3E3E] bg-[#252528]">
           <button
             type="button"
             disabled={isGenerating}
             onClick={() => applyDesignSkin()}
-            className="w-full h-8 rounded-lg bg-gradient-to-r from-[#A259FF] to-[#0D99FF] hover:opacity-95 disabled:opacity-40 text-[11px] font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full h-8 rounded-lg bg-[#10B981] hover:bg-[#059669] disabled:opacity-40 text-[11px] font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>2단계: 이 와이어프레임에 AI 디자인·레퍼런스 입히기</span>
+            <span>③ 실제 프로덕션 UI 생성 →</span>
           </button>
         </div>
       )}
@@ -188,7 +207,9 @@ export function StudioChatDrawer() {
             placeholder={
               chatMentions.length > 0
                 ? "태그한 컴포넌트에 요청할 수정 내용을 입력하세요..."
-                : "스타일 요청, 화면 수정 또는 새 기획 입력..."
+                : isFlowchart
+                  ? "예: 정산 내역 화면 추가해줘 / 모바일 화면 빼줘"
+                  : "화면 수정, 기능 연결, 또는 스타일 요청 입력..."
             }
             className="flex-1 h-8 px-2.5 rounded-lg bg-[#1E1E1E] border border-[#3E3E3E] focus:border-[#A259FF] text-xs text-white placeholder-[#71717A] focus:outline-none"
           />

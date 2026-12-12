@@ -6,6 +6,7 @@ import { ChatKickoffView } from "./components/ChatKickoffView";
 import { DesignProposalPanel } from "./components/DesignProposalPanel";
 import { ExportModal } from "./components/ExportModal";
 import { FigmaCanvas } from "./components/FigmaCanvas";
+import { FlowchartCanvasView } from "./components/FlowchartCanvasView";
 import { LeftLayersPanel } from "./components/LeftLayersPanel";
 import { MobileConnectModal } from "./components/MobileConnectModal";
 import { MotionModal } from "./components/MotionModal";
@@ -130,7 +131,11 @@ export default function App() {
     (uiModeOverride === "auto" && (urlOrNativeMobile || isNarrowScreen));
 
   const showChatKickoff =
-    !doc || doc.workspaceStage === "chat_onboarding" || doc.pages.length === 0;
+    !doc ||
+    doc.workspaceStage === "chat_onboarding" ||
+    (doc.workspaceStage !== "flowchart" && doc.pages.length === 0);
+  const showFlowchartStage =
+    Boolean(doc) && doc?.workspaceStage === "flowchart" && Boolean(doc?.flowchart);
 
   return (
     <div className="w-screen h-screen flex flex-col bg-[#1E1E1E] text-[#F4F4F5] overflow-hidden">
@@ -153,6 +158,12 @@ export default function App() {
         <MobileStudioApp />
       ) : showChatKickoff ? (
         <ChatKickoffView />
+      ) : showFlowchartStage ? (
+        <>
+          <TopToolbar />
+          <FlowchartCanvasView />
+          <StudioChatDrawer />
+        </>
       ) : (
         <>
           <TopToolbar />
