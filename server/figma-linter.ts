@@ -231,7 +231,7 @@ export function lintFigmaDocument(doc: FigmaDocument): LintReport {
     }
   }
 
-  // R6_NO_EMPTY_FRAME: FRAME 또는 MODAL 노드의 childrenIds가 비어있으면 위반
+  // R6_NO_EMPTY_FRAME: FRAME 또는 MODAL 노드의 childrenIds가 비어있으면 위반 + 비모달 루트 화면 고정 크기 규격 검증
   for (const node of allNodes) {
     if (
       (node.type === "FRAME" || node.type === "MODAL") &&
@@ -245,6 +245,25 @@ export function lintFigmaDocument(doc: FigmaDocument): LintReport {
         message: `컨테이너 '${node.name}'(${node.id})가 비어 있습니다(childrenIds: 0).`,
         fixHint: `add_child_node로 하위 노드를 추가하거나 불필요한 빈 프레임을 삭제하세요.`
       });
+    }
+    if (node.parentId === null && node.type === "FRAME") {
+      if (
+        node.size.widthMode !== "FIXED" ||
+        node.size.heightMode !== "FIXED" ||
+        node.size.width < 360 ||
+        node.size.width > 1600 ||
+        node.size.height < 480 ||
+        node.size.height > 1200
+      ) {
+        violations.push({
+          ruleId: "R6_NO_EMPTY_FRAME",
+          severity: "error",
+          nodeId: node.id,
+          nodeName: node.name,
+          message: `화면 루트 '${node.name}'(${node.id})가 고정 스크린 규격(FIXED×FIXED, 360~1600×480~1200)을 벗어났습니다 (${node.size.width}×${node.size.height}, ${node.size.widthMode}/${node.size.heightMode}).`,
+          fixHint: `resize_node로 루트 화면 아트보드를 1280×800 FIXED×FIXED 규격으로 유지하세요.`
+        });
+      }
     }
   }
 

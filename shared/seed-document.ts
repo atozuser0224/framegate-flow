@@ -191,7 +191,7 @@ export function createSeedDocument(): FigmaDocument {
       parentId: null,
       childrenIds: ["Sidebar_Nav", "Main_Workspace"],
       position: { x: 40, y: 40 },
-      size: { width: 1020, height: 640, widthMode: "FIXED", heightMode: "HUG" },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "HORIZONTAL",
@@ -220,12 +220,12 @@ export function createSeedDocument(): FigmaDocument {
         "Nav_Btn_Alerts"
       ],
       locked: true,
-      size: { width: 210, height: 640, widthMode: "FIXED", heightMode: "FILL" },
+      size: { width: 248, height: 800, widthMode: "FIXED", heightMode: "FILL" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
         gapToken: "space.gap.sm",
-        paddingXToken: "space.padding.card",
+        paddingXToken: "space.gap.md",
         paddingYToken: "space.padding.card",
         alignMain: "START",
         alignCross: "STRETCH"
@@ -287,7 +287,7 @@ export function createSeedDocument(): FigmaDocument {
       name: "Nav_Btn_Deployments",
       type: "BUTTON",
       parentId: "Sidebar_Nav",
-      textContent: "배포 파이프라인 →",
+      textContent: "배포 파이프라인",
       autoLayout: {
         enabled: true,
         direction: "HORIZONTAL",
@@ -327,7 +327,7 @@ export function createSeedDocument(): FigmaDocument {
       name: "Nav_Btn_Alerts",
       type: "BUTTON",
       parentId: "Sidebar_Nav",
-      textContent: "장애 알림 센터 →",
+      textContent: "장애 알림 센터",
       autoLayout: {
         enabled: true,
         direction: "HORIZONTAL",
@@ -361,7 +361,7 @@ export function createSeedDocument(): FigmaDocument {
       type: "FRAME",
       parentId: "Artboard_Dashboard",
       childrenIds: ["Header_Bar", "KPI_Grid", "Filter_Toolbar", "Deployment_Table_Frame"],
-      size: { width: 810, height: 640, widthMode: "FILL", heightMode: "HUG" },
+      size: { width: 1032, height: 800, widthMode: "FILL", heightMode: "FILL" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
@@ -1265,8 +1265,8 @@ export function createSeedDocument(): FigmaDocument {
         durationToken: "motion.duration.normal",
         easingToken: "motion.easing.standard"
       },
-      position: { x: 1320, y: 40 },
-      size: { width: 760, height: 480, widthMode: "FIXED", heightMode: "HUG" },
+      position: { x: 1560, y: 40 },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
@@ -1596,8 +1596,8 @@ export function createSeedDocument(): FigmaDocument {
       type: "FRAME",
       parentId: null,
       childrenIds: ["Alerts_Header", "Alerts_Rules_Card"],
-      position: { x: 1320, y: 620 },
-      size: { width: 760, height: 420, widthMode: "FIXED", heightMode: "HUG" },
+      position: { x: 1560, y: 980 },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",

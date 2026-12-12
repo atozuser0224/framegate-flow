@@ -364,6 +364,29 @@ async function runTests() {
   assert.ok(aiOut.summary.length > 0);
   const afterAiDoc = readDoc();
   assert.equal(afterAiDoc.aiRequests?.[0]?.status, "resolved");
+
+  // 4d-2. 루트 화면 아트보드에 방향/크기 변경 AI 요청 시 고정 스크린 규격(1280×800 FIXED×FIXED) 및 HORIZONTAL 골격 보호 검증
+  const docForRootGuard = readDoc();
+  docForRootGuard.aiRequests = [
+    {
+      id: "req-ai-root-guard",
+      targetNodeId: "Artboard_Dashboard",
+      pageId: "page-dashboard",
+      prompt: "세로로 배치하고 너비 2000px로 크게 늘려줘",
+      status: "pending",
+      createdAt: new Date().toISOString()
+    }
+  ];
+  writeDocAtomic(docForRootGuard);
+  await executeAiRequestInDoc("req-ai-root-guard");
+  const afterRootGuardDoc = readDoc();
+  const rootScreen = afterRootGuardDoc.nodes["Artboard_Dashboard"];
+  assert.equal(rootScreen.size.width, 1280);
+  assert.equal(rootScreen.size.height, 800);
+  assert.equal(rootScreen.size.widthMode, "FIXED");
+  assert.equal(rootScreen.size.heightMode, "FIXED");
+  assert.equal(rootScreen.autoLayout.direction, "HORIZONTAL");
+  assert.equal(lintFigmaDocument(afterRootGuardDoc).passed, true);
   // 4e. 에이전트 레지스트리 · AI 디자인 레퍼런스 생성 · 컴포넌트 맞춤 AI 제안 검증
   const agents = detectAvailableAgents();
   assert.ok(agents.length >= 6, "6종 에이전트 목록이 감지되어야 합니다");

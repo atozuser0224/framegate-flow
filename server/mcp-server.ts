@@ -452,7 +452,11 @@ export function createFrameGateMcpServer(): McpServer {
           locked: false,
           visible: true,
           position: position ?? { x: 40, y: 40 },
-          size: size ?? { width: 480, height: 240, widthMode: "FILL", heightMode: "HUG" },
+          size:
+            size ??
+            (parentId === null && (type ?? "FRAME") === "FRAME"
+              ? { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" }
+              : { width: 480, height: 240, widthMode: "FILL", heightMode: "HUG" }),
           autoLayout: {
             enabled: autoLayout?.enabled ?? true,
             direction: autoLayout?.direction ?? "VERTICAL",

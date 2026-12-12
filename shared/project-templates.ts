@@ -25,7 +25,7 @@ function createSaasCrmDocument(): FigmaDocument {
       locked: false,
       visible: true,
       position: { x: 40, y: 40 },
-      size: { width: 920, height: 600, widthMode: "FIXED", heightMode: "HUG" },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
@@ -539,8 +539,8 @@ function createSaasCrmDocument(): FigmaDocument {
       childrenIds: ["Cust_Header", "Cust_Timeline_Card"],
       locked: false,
       visible: true,
-      position: { x: 1220, y: 40 },
-      size: { width: 840, height: 500, widthMode: "FIXED", heightMode: "HUG" },
+      position: { x: 1560, y: 40 },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
@@ -846,7 +846,7 @@ function createBlankStarterDocument(): FigmaDocument {
       locked: false,
       visible: true,
       position: { x: 40, y: 40 },
-      size: { width: 820, height: 500, widthMode: "FIXED", heightMode: "HUG" },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",
@@ -1015,8 +1015,8 @@ function createBlankStarterDocument(): FigmaDocument {
       childrenIds: ["Detail_Heading_Card", "Detail_Back_Btn"],
       locked: false,
       visible: true,
-      position: { x: 1120, y: 40 },
-      size: { width: 760, height: 420, widthMode: "FIXED", heightMode: "HUG" },
+      position: { x: 1560, y: 40 },
+      size: { width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" },
       autoLayout: {
         enabled: true,
         direction: "VERTICAL",

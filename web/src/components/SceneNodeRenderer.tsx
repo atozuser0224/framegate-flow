@@ -780,8 +780,12 @@ export function SceneNodeRenderer({
   if (node.type !== "TEXT") {
     if (isRoot && node.type !== "MODAL" && viewportPreset !== "desktop") {
       const targetMax = viewportPreset === "mobile" ? 390 : 768;
+      const targetH = viewportPreset === "mobile" ? 844 : 1024;
       baseStyle.width = Math.min(targetMax, node.size.width || targetMax);
       baseStyle.maxWidth = targetMax;
+      baseStyle.height = targetH;
+      baseStyle.overflowY = "auto";
+      baseStyle.overflowX = "hidden";
       baseStyle.flexShrink = 0;
     } else if (node.size.widthMode === "FIXED" && node.size.width > 0) {
       baseStyle.width = node.size.width;
@@ -795,19 +799,25 @@ export function SceneNodeRenderer({
       }
     }
 
-    if (node.size.heightMode === "FIXED" && node.size.height > 0) {
-      if (isRoot && node.type === "FRAME") {
-        baseStyle.minHeight = node.size.height;
-      } else {
-        baseStyle.height = node.size.height;
-      }
+    if (isRoot && node.type === "FRAME" && viewportPreset === "desktop") {
+      baseStyle.height = node.size.height > 0 ? node.size.height : 800;
+      baseStyle.flexShrink = 0;
+    } else if (node.size.heightMode === "FIXED" && node.size.height > 0) {
+      baseStyle.height = node.size.height;
     } else if (node.size.heightMode === "FILL" && !isRoot) {
       if (parentDirection === "VERTICAL") {
         baseStyle.flex = 1;
         baseStyle.minHeight = 0;
       } else {
         baseStyle.alignSelf = "stretch";
+        baseStyle.minHeight = 0;
       }
+      if (node.type === "FRAME") {
+        baseStyle.overflowY = "auto";
+        baseStyle.overflowX = "hidden";
+      }
+    } else if (!isRoot && node.type === "FRAME") {
+      baseStyle.minHeight = 0;
     }
 
     if (node.autoLayout.enabled) {
@@ -1259,10 +1269,25 @@ export function SceneNodeRenderer({
   }
 
   if (node.type === "BUTTON") {
-    const cleanBtnLabel =
+    let cleanBtnLabel =
       node.visual?.iconName === "plus" && node.textContent?.startsWith("+ ")
         ? node.textContent.slice(2)
-        : node.textContent;
+        : node.textContent ?? "";
+    if (isFlowJumpButton) {
+      cleanBtnLabel = cleanBtnLabel.replace(/\s*[→↗]+$/u, "");
+    }
+    const isSidebarOrFullBtn =
+      node.size.widthMode === "FILL" && parentDirection === "VERTICAL";
+    const btnStyle: React.CSSProperties = {
+      ...baseStyle,
+      ...(isSidebarOrFullBtn
+        ? {
+            justifyContent: "space-between",
+            paddingLeft: Math.min(resolveNum(themeMode, node.autoLayout.paddingXToken, 12), 12),
+            paddingRight: Math.min(resolveNum(themeMode, node.autoLayout.paddingXToken, 12), 12)
+          }
+        : {})
+    };
     return (
       <button
         ref={(el) => { hostRef.current = el; }}
@@ -1283,7 +1308,7 @@ export function SceneNodeRenderer({
             handleJumpAction(e);
           }
         }}
-        style={baseStyle}
+        style={btnStyle}
         title={
           isFlowJumpButton
             ? `드래그하여 다른 위치로 이동 · 더블클릭 이동 / Alt+더블클릭 문구 수정`
@@ -1293,7 +1318,7 @@ export function SceneNodeRenderer({
         {nodeDropPill}
         {(isSelected || pendingReqCount > 0) && rootHeaderBadge}
         {resizeHandle}
-        <span className="inline-flex items-center gap-2 min-w-0">
+        <span className="inline-flex items-center gap-1.5 min-w-0">
           {renderVisualIcon(node.visual?.iconName, textColor ?? brandColor, 14)}
           {inlineEditing ? (
             <input
@@ -1310,7 +1335,9 @@ export function SceneNodeRenderer({
               className="bg-transparent focus:outline-none w-28 text-inherit"
             />
           ) : (
-            <span className="truncate">{cleanBtnLabel}</span>
+            <span className={isSidebarOrFullBtn ? "leading-snug text-left whitespace-normal break-keep" : "whitespace-nowrap"}>
+              {cleanBtnLabel}
+            </span>
           )}
         </span>
         {isFlowJumpButton && (

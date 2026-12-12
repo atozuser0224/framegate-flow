@@ -586,6 +586,15 @@ function applyDeterministicComponentRequest(
   const lower = prompt.toLowerCase();
   const changes: string[] = [];
   const isDroppedBlock = /_Block/i.test(targetNode.id);
+  const isScreenRoot = targetNode.parentId === null && targetNode.type !== "MODAL";
+  const hasSidebarSkeleton =
+    isScreenRoot &&
+    targetNode.childrenIds.some((cid) => /Sidebar|Nav/i.test(cid));
+
+  if (isScreenRoot) {
+    targetNode.size.widthMode = "FIXED";
+    targetNode.size.heightMode = "FIXED";
+  }
 
   if (/모션|애니메이션|페이드|스태거|stagger|스프링|둥실|흔들|플립|fade|bounce|pulse/i.test(lower)) {
     const parsed = parseMotionPrompt(prompt);
@@ -593,18 +602,20 @@ function applyDeterministicComponentRequest(
     changes.push(`모션 ${parsed.preset}(${parsed.durationMs}ms) 적용`);
   }
 
-  if (/세로|수직|모바일|vertical|column/i.test(lower)) {
-    targetNode.autoLayout.direction = "VERTICAL";
-    changes.push("세로(VERTICAL) 배치 전환");
-  } else if (/가로|수평|horizontal|row/i.test(lower)) {
-    targetNode.autoLayout.direction = "HORIZONTAL";
-    changes.push("가로(HORIZONTAL) 배치 전환");
+  if (!isScreenRoot) {
+    if (/세로|수직|모바일|vertical|column/i.test(lower)) {
+      targetNode.autoLayout.direction = "VERTICAL";
+      changes.push("세로(VERTICAL) 배치 전환");
+    } else if (/가로|수평|horizontal|row/i.test(lower)) {
+      targetNode.autoLayout.direction = "HORIZONTAL";
+      changes.push("가로(HORIZONTAL) 배치 전환");
+    }
   }
 
   if (/여백|넓|넉넉|여유|padding|compact|촘촘/i.test(lower)) {
     const compact = /촘촘|좁|compact/i.test(lower);
     targetNode.autoLayout.gapToken = compact ? "space.gap.sm" : "space.gap.md";
-    if (targetNode.type === "FRAME") {
+    if (targetNode.type === "FRAME" && !hasSidebarSkeleton) {
       targetNode.autoLayout.paddingXToken = "space.padding.card";
       targetNode.autoLayout.paddingYToken = "space.padding.card";
     }
@@ -859,7 +870,18 @@ function applyDeterministicComponentRequest(
   }
 
   const widthPxMatch = prompt.match(/(\d{2,4})\s*px/i);
-  if (widthPxMatch) {
+  if (isScreenRoot) {
+    if (/모바일\s*(사이즈|크기|뷰|화면)|390/i.test(lower)) {
+      targetNode.size = { ...targetNode.size, width: 390, height: 844, widthMode: "FIXED", heightMode: "FIXED" };
+      changes.push("화면 규격 390×844(모바일) 고정 적용");
+    } else if (/태블릿\s*(사이즈|크기|뷰|화면)|768/i.test(lower)) {
+      targetNode.size = { ...targetNode.size, width: 768, height: 1024, widthMode: "FIXED", heightMode: "FIXED" };
+      changes.push("화면 규격 768×1024(태블릿) 고정 적용");
+    } else if (/데스크톱\s*(사이즈|크기|뷰|화면)|1280/i.test(lower)) {
+      targetNode.size = { ...targetNode.size, width: 1280, height: 800, widthMode: "FIXED", heightMode: "FIXED" };
+      changes.push("화면 규격 1280×800(데스크톱) 고정 적용");
+    }
+  } else if (widthPxMatch) {
     const px = Math.min(1280, Math.max(60, Number(widthPxMatch[1])));
     resizeNodeInDoc(doc, targetNode.id, { width: px, widthMode: "FIXED" }, true);
     changes.push(`너비 ${px}px 조절 및 주변 다듬기`);
@@ -880,11 +902,17 @@ function applyDeterministicComponentRequest(
   }
 
   if (changes.length === 0) {
-    targetNode.styleTokens.radiusToken = targetNode.type === "BUTTON" ? "radius.button" : "radius.card";
+    if (!isScreenRoot) {
+      targetNode.styleTokens.radiusToken = targetNode.type === "BUTTON" ? "radius.button" : "radius.card";
+    }
     if (!targetNode.motion) {
       targetNode.motion = parseMotionPrompt("부드럽게 260ms 페이드업");
     }
-    changes.push("컴포넌트 토큰 정돈 및 주변 레이아웃 맞춤");
+    changes.push(
+      isScreenRoot
+        ? "고정 화면 크기·레이아웃을 유지한 채 진입 모션과 토큰만 다듬었습니다"
+        : "컴포넌트 토큰 정돈 및 주변 레이아웃 맞춤"
+    );
   }
 
   return changes.join(" · ");
@@ -897,6 +925,15 @@ function validateAndApplyAiPatch(
 ): string | null {
   const activeMode = getActiveThemeMode(doc);
   const validTokens = new Set(Object.keys(activeMode?.tokens ?? {}));
+  const isScreenRoot = node.parentId === null && node.type !== "MODAL";
+  const hasSidebarSkeleton =
+    isScreenRoot && node.childrenIds.some((cid) => /Sidebar|Nav/i.test(cid));
+
+  if (isScreenRoot) {
+    // 루트 화면 아트보드의 고정 스크린 규격(FIXED × FIXED)은 AI 패치 중 절대 풀리지 않게 고정합니다.
+    node.size.widthMode = "FIXED";
+    node.size.heightMode = "FIXED";
+  }
 
   if (typeof patch.textContent === "string" && patch.textContent.trim().length > 0) {
     node.textContent = patch.textContent.trim();
@@ -918,16 +955,17 @@ function validateAndApplyAiPatch(
   }
   if (patch.autoLayout && typeof patch.autoLayout === "object") {
     const al = patch.autoLayout as Record<string, unknown>;
-    if (al.direction === "HORIZONTAL" || al.direction === "VERTICAL") {
+    // 루트 화면 아트보드는 사이드바+메인 등 화면 골격 방향을 임의로 뒤집지 않습니다.
+    if (!isScreenRoot && (al.direction === "HORIZONTAL" || al.direction === "VERTICAL")) {
       node.autoLayout.direction = al.direction;
     }
     if (typeof al.gapToken === "string" && validTokens.has(al.gapToken)) {
       node.autoLayout.gapToken = al.gapToken;
     }
-    if (typeof al.paddingXToken === "string" && validTokens.has(al.paddingXToken)) {
+    if (!hasSidebarSkeleton && typeof al.paddingXToken === "string" && validTokens.has(al.paddingXToken)) {
       node.autoLayout.paddingXToken = al.paddingXToken;
     }
-    if (typeof al.paddingYToken === "string" && validTokens.has(al.paddingYToken)) {
+    if (!hasSidebarSkeleton && typeof al.paddingYToken === "string" && validTokens.has(al.paddingYToken)) {
       node.autoLayout.paddingYToken = al.paddingYToken;
     }
   }
@@ -972,10 +1010,16 @@ export async function executeAiRequestInDoc(requestId: string): Promise<AiExecut
     };
   });
 
+  const isRootTarget = snapshot.targetNode.parentId === null && snapshot.targetNode.type !== "MODAL";
   const aiSystemPrompt = [
     ANTI_AI_SLOP_PROMPT_RULES,
     "Return ONLY one valid JSON object matching this schema (no markdown):",
     `{"textContent"?:string,"placeholder"?:string,"styleTokens"?:{"fillToken"?:string,"strokeToken"?:string,"radiusToken"?:string,"textColorToken"?:string,"fontSizeToken"?:string,"fontWeight"?:number},"autoLayout"?:{"direction": "HORIZONTAL"|"VERTICAL","gapToken"?:string},"motion"?:{"preset":"FADE_UP"|"FADE_DOWN"|"SCALE_POP"|"SLIDE_LEFT"|"SLIDE_RIGHT"|"SPRING_BOUNCE"|"PULSE_GLOW"|"FLOAT_BOB"|"SHAKE_WIGGLE"|"FLIP_IN"|"STAGGER_CHILDREN","trigger":"ON_MOUNT"|"ON_HOVER"|"ON_PRESS"|"ON_PAGE_ENTER"|"LOOP_AMBIENT","durationMs":number,"distancePx"?:number,"staggerMs"?:number,"scaleFrom"?:number,"rotateDeg"?:number,"repeat"?:"once"|"infinite"},"summary":string}`,
+    ...(isRootTarget
+      ? [
+          `CRITICAL SCREEN SIZE INVARIANT: Target is a fixed-viewport root screen (${snapshot.targetNode.size.width}x${snapshot.targetNode.size.height}). NEVER change autoLayout.direction, NEVER add outer padding over a Sidebar+Workspace root, and keep everything strictly inside the fixed viewport bounds.`
+        ]
+      : []),
     `Valid tokenKeys: ${snapshot.tokenKeys.join(", ")}`,
     `Target node: ${JSON.stringify({ id: snapshot.targetNode.id, type: snapshot.targetNode.type, textContent: snapshot.targetNode.textContent, styleTokens: snapshot.targetNode.styleTokens, autoLayout: snapshot.targetNode.autoLayout })}`,
     `User request (Korean/English): ${snapshot.prompt}`
