@@ -733,6 +733,14 @@ export function SceneNodeRenderer({
     left: isRoot ? node.position.x : undefined,
     top: isRoot ? node.position.y : undefined,
     backgroundColor: fill,
+    ...(node.visual?.variant === "canvas_stage"
+      ? {
+          backgroundImage: `radial-gradient(${
+            isDarkTheme ? "rgba(148, 163, 184, 0.24)" : "rgba(100, 116, 139, 0.28)"
+          } 1px, transparent 1px)`,
+          backgroundSize: "16px 16px"
+        }
+      : {}),
     ...(isRoot && node.type !== "MODAL" && canvasGradient
       ? { background: canvasGradient }
       : {}),

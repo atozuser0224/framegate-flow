@@ -257,7 +257,18 @@ export interface VisualBarPoint {
 }
 
 export interface NodeVisualMeta {
-  variant?: "hero" | "card" | "chart" | "metric" | "nav_active" | "nav_item" | "row" | "logo" | "toolbar" | "chrome";
+  variant?:
+    | "hero"
+    | "card"
+    | "chart"
+    | "metric"
+    | "nav_active"
+    | "nav_item"
+    | "row"
+    | "logo"
+    | "toolbar"
+    | "chrome"
+    | "canvas_stage";
   iconName?: string;
   eyebrow?: string;
   subtext?: string;

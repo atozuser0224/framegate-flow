@@ -1196,6 +1196,9 @@ export function buildWireframeDocFromBlueprint(
     const listCountBadgeId = `${artId}_ListCount`;
 
     const isGalleryGridScreen = layoutKind === "gallery_compare";
+    const isCanvasWorkspaceScreen =
+      layoutKind === "workspace_editor" ||
+      /(캔버스|에디터|화이트보드|다이어그램|드로잉)/i.test(sc.pageName);
     const listChildren: string[] = [listHeaderId];
     const cleanScreenName = sc.pageName.replace(/^\d+\.\s*/, "");
     const listTitleLabel =
@@ -1263,7 +1266,576 @@ export function buildWireframeDocFromBlueprint(
       textContent: `${items4.length}개 항목`
     };
 
-    if (isGalleryGridScreen) {
+    if (isCanvasWorkspaceScreen) {
+      // Dedicated Canvas Workspace Layout: Tool Strip + Left Layer Tree + Dot-Grid Canvas Stage w/ Live Artboard Mockups
+      const canvasToolsId = `${artId}_CanvasTools`;
+      const toolBtnV = `${artId}_Tool_Select`;
+      const toolBtnF = `${artId}_Tool_Frame`;
+      const toolBtnA = `${artId}_Tool_Align`;
+      const zoomBadgeId = `${artId}_ZoomBadge`;
+
+      const canvasSplitId = `${artId}_CanvasSplit`;
+      const layerTreeId = `${artId}_LayerTree`;
+      const layerHdrId = `${artId}_LayerHdr`;
+      const layerChildIds: string[] = [layerHdrId];
+
+      const canvasStageId = `${artId}_CanvasStage`;
+      const mockMainId = `${artId}_MockMainArtboard`;
+      const mockTopBarId = `${artId}_MockTopBar`;
+      const mockTopBadgeId = `${artId}_MockTopBadge`;
+      const mockTopMetaId = `${artId}_MockTopMeta`;
+      const mockMainBodyId = `${artId}_MockMainBody`;
+      const mockKpiRowId = `${artId}_MockKpiRow`;
+      const mockKpi1Id = `${artId}_MockKpi1`;
+      const mockKpi1TxtId = `${artId}_MockKpi1Txt`;
+      const mockKpi2Id = `${artId}_MockKpi2`;
+      const mockKpi2TxtId = `${artId}_MockKpi2Txt`;
+      const mockPreviewBtnId = `${artId}_MockPreviewBtn`;
+
+      const mockSubId = `${artId}_MockLinkedArtboard`;
+      const mockSubBadgeId = `${artId}_MockSubBadge`;
+      const mockSubDescId = `${artId}_MockSubDesc`;
+      const mockSubBtnId = `${artId}_MockSubBtn`;
+
+      listChildren.push(canvasToolsId, canvasSplitId);
+
+      // 1. Top Canvas Toolbar
+      nodes[canvasToolsId] = {
+        id: canvasToolsId,
+        name: canvasToolsId,
+        type: "FRAME",
+        parentId: listId,
+        childrenIds: [toolBtnV, toolBtnF, toolBtnA, zoomBadgeId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "HUG" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "SPACE_BETWEEN",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      const toolSpecs = [
+        { id: toolBtnV, label: "선택 (V)", feedback: "선택(V) 도구로 캔버스 노드를 선택했어요." },
+        { id: toolBtnF, label: "프레임 (F)", feedback: "새 프레임(F) 삽입 모드로 전환했어요." },
+        { id: toolBtnA, label: "Auto-Layout", feedback: "선택 영역의 Auto-Layout 간격을 정렬했어요." }
+      ];
+      for (const ts of toolSpecs) {
+        nodes[ts.id] = {
+          id: ts.id,
+          name: ts.id,
+          type: "BUTTON",
+          parentId: canvasToolsId,
+          childrenIds: [],
+          locked: false,
+          visible: true,
+          position: { x: 0, y: 0 },
+          size: { width: 88, height: 30, widthMode: "HUG", heightMode: "FIXED" },
+          autoLayout: {
+            enabled: true,
+            direction: "HORIZONTAL",
+            gapToken: "space.none",
+            paddingXToken: "space.gap.sm",
+            paddingYToken: "space.none",
+            alignMain: "CENTER",
+            alignCross: "CENTER"
+          },
+          styleTokens: {
+            fillToken: "color.bg.surface",
+            strokeToken: "color.border",
+            radiusToken: "radius.button",
+            textColorToken: "color.text.primary",
+            fontSizeToken: "font.size.caption",
+            fontWeight: 600
+          },
+          textContent: ts.label,
+          actionBinding: {
+            actionId: `act-${ts.id}`,
+            trigger: "onClick",
+            behavior: "MUTATE_ITEM",
+            targetNodeId: listId,
+            feedbackText: ts.feedback
+          }
+        };
+      }
+
+      nodes[zoomBadgeId] = {
+        id: zoomBadgeId,
+        name: zoomBadgeId,
+        type: "BADGE",
+        parentId: canvasToolsId,
+        childrenIds: [],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "HUG", heightMode: "HUG" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.none",
+          alignMain: "CENTER",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.surface",
+          strokeToken: "color.border",
+          radiusToken: "radius.badge",
+          textColorToken: "color.brand.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        },
+        visual: { accentTone: "brand" },
+        textContent: "100% · Grid 16px"
+      };
+
+      // 2. Left Mini Layers Tree
+      nodes[layerHdrId] = makeTextNode(
+        layerHdrId,
+        layerTreeId,
+        "레이어 트리",
+        {
+          textColorToken: "color.text.secondary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 700
+        }
+      );
+
+      items4.forEach((item, lIdx) => {
+        const lBtnId = `${artId}_Row_${lIdx + 1}`;
+        const parsed = splitItemTitleAndMeta(item.title);
+        layerChildIds.push(lBtnId);
+        nodes[lBtnId] = {
+          id: lBtnId,
+          name: lBtnId,
+          type: "BUTTON",
+          parentId: layerTreeId,
+          childrenIds: [],
+          locked: false,
+          visible: true,
+          position: { x: 0, y: 0 },
+          size: { width: 0, height: 34, widthMode: "FILL", heightMode: "FIXED" },
+          autoLayout: {
+            enabled: true,
+            direction: "HORIZONTAL",
+            gapToken: "space.gap.sm",
+            paddingXToken: "space.gap.sm",
+            paddingYToken: "space.none",
+            alignMain: "START",
+            alignCross: "CENTER"
+          },
+          styleTokens: {
+            fillToken: lIdx === 0 ? "color.bg.surface" : "color.bg.canvas",
+            strokeToken: "color.border",
+            radiusToken: "radius.button",
+            textColorToken: "color.text.primary",
+            fontSizeToken: "font.size.caption",
+            fontWeight: lIdx === 0 ? 600 : 500
+          },
+          visual: {
+            iconName: lIdx === 1 ? "zap" : "layers"
+          },
+          textContent: parsed.title,
+          actionBinding: {
+            actionId: `act-${lBtnId}`,
+            trigger: "onClick",
+            behavior: "MUTATE_ITEM",
+            targetNodeId: listId,
+            feedbackText: `캔버스에서 '${parsed.title}' 레이어를 선택했어요.`
+          }
+        };
+      });
+
+      nodes[layerTreeId] = {
+        id: layerTreeId,
+        name: layerTreeId,
+        type: "FRAME",
+        parentId: canvasSplitId,
+        childrenIds: layerChildIds,
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 158, height: 0, widthMode: "FIXED", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "START",
+          alignCross: "STRETCH"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      // 3. Center Dot-Grid Canvas Viewport + Live Artboard Mockups
+      nodes[mockTopBadgeId] = {
+        id: mockTopBadgeId,
+        name: mockTopBadgeId,
+        type: "BADGE",
+        parentId: mockTopBarId,
+        childrenIds: [],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "HUG", heightMode: "HUG" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.none",
+          alignMain: "CENTER",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.badge",
+          textColorToken: "color.brand.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 700
+        },
+        visual: { accentTone: "brand" },
+        textContent: "ARTBOARD · 1280×800"
+      };
+
+      nodes[mockTopMetaId] = makeTextNode(
+        mockTopMetaId,
+        mockTopBarId,
+        splitItemTitleAndMeta(items4[0].title).title,
+        {
+          textColorToken: "color.text.secondary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 500
+        }
+      );
+
+      nodes[mockTopBarId] = makeWrapperFrame(
+        mockTopBarId,
+        mockMainId,
+        [mockTopBadgeId, mockTopMetaId],
+        "HORIZONTAL",
+        { alignMain: "SPACE_BETWEEN", alignCross: "CENTER" }
+      );
+
+      const shortMetricA = `${kpis[0]?.value ?? "68개"} · 활성 노드`;
+      const shortMetricB = `${kpis[1]?.value ?? "1280×800"}`;
+
+      nodes[mockKpi1TxtId] = makeTextNode(
+        mockKpi1TxtId,
+        mockKpi1Id,
+        shortMetricA,
+        {
+          textColorToken: "color.text.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        }
+      );
+      nodes[mockKpi1Id] = {
+        id: mockKpi1Id,
+        name: mockKpi1Id,
+        type: "FRAME",
+        parentId: mockKpiRowId,
+        childrenIds: [mockKpi1TxtId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "CENTER",
+          alignCross: "START"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      nodes[mockKpi2TxtId] = makeTextNode(
+        mockKpi2TxtId,
+        mockKpi2Id,
+        shortMetricB,
+        {
+          textColorToken: "color.text.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        }
+      );
+      nodes[mockKpi2Id] = {
+        id: mockKpi2Id,
+        name: mockKpi2Id,
+        type: "FRAME",
+        parentId: mockKpiRowId,
+        childrenIds: [mockKpi2TxtId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "CENTER",
+          alignCross: "START"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      nodes[mockKpiRowId] = makeWrapperFrame(
+        mockKpiRowId,
+        mockMainBodyId,
+        [mockKpi1Id, mockKpi2Id],
+        "HORIZONTAL",
+        { heightMode: "FILL", gapToken: "space.gap.sm", alignCross: "STRETCH" }
+      );
+
+      nodes[mockPreviewBtnId] = {
+        id: mockPreviewBtnId,
+        name: mockPreviewBtnId,
+        type: "BUTTON",
+        parentId: mockMainBodyId,
+        childrenIds: [],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 34, widthMode: "FILL", heightMode: "FIXED" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.none",
+          alignMain: "CENTER",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.brand.primary",
+          radiusToken: "radius.button",
+          textColorToken: "color.brand.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        },
+        textContent: items4[1].rowActionLabel,
+        actionBinding: {
+          actionId: `act-${mockPreviewBtnId}`,
+          trigger: "onClick",
+          behavior: "MUTATE_ITEM",
+          targetNodeId: listId,
+          feedbackText: `'${splitItemTitleAndMeta(items4[1].title).title}' 노드를 아트보드에서 편집했어요.`
+        }
+      };
+
+      nodes[mockMainBodyId] = makeWrapperFrame(
+        mockMainBodyId,
+        mockMainId,
+        [mockKpiRowId, mockPreviewBtnId],
+        "VERTICAL",
+        { widthMode: "FILL", heightMode: "FILL", gapToken: "space.gap.sm", alignCross: "STRETCH" }
+      );
+
+      nodes[mockMainId] = {
+        id: mockMainId,
+        name: mockMainId,
+        type: "FRAME",
+        parentId: canvasStageId,
+        childrenIds: [mockTopBarId, mockMainBodyId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "START",
+          alignCross: "STRETCH"
+        },
+        styleTokens: {
+          fillToken: "color.bg.surface",
+          strokeToken: "color.brand.primary",
+          radiusToken: "radius.button"
+        },
+        visual: {
+          variant: "hero"
+        }
+      };
+
+      // Secondary Linked Modal / Board Card on Canvas
+      nodes[mockSubBadgeId] = {
+        id: mockSubBadgeId,
+        name: mockSubBadgeId,
+        type: "BADGE",
+        parentId: mockSubId,
+        childrenIds: [],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "HUG", heightMode: "HUG" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.none",
+          alignMain: "CENTER",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.badge",
+          textColorToken: "color.text.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        },
+        textContent: "LINKED MODAL"
+      };
+
+      nodes[mockSubDescId] = makeTextNode(
+        mockSubDescId,
+        mockSubId,
+        splitItemTitleAndMeta(items4[3].title).title,
+        {
+          textColorToken: "color.text.secondary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 500
+        },
+        { widthMode: "FILL" }
+      );
+
+      nodes[mockSubBtnId] = {
+        id: mockSubBtnId,
+        name: mockSubBtnId,
+        type: "BUTTON",
+        parentId: mockSubId,
+        childrenIds: [],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 30, widthMode: "FILL", heightMode: "FIXED" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.none",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.none",
+          alignMain: "CENTER",
+          alignCross: "CENTER"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button",
+          textColorToken: "color.text.primary",
+          fontSizeToken: "font.size.caption",
+          fontWeight: 600
+        },
+        textContent: items4[3].rowActionLabel,
+        actionBinding: {
+          actionId: `act-${mockSubBtnId}`,
+          trigger: "onClick",
+          behavior: "OPEN_MODAL",
+          targetNodeId: screenModalId,
+          transitionPreset: "MODAL_POP",
+          feedbackText: "캔버스에 연결된 모달을 열었어요."
+        }
+      };
+
+      nodes[mockSubId] = {
+        id: mockSubId,
+        name: mockSubId,
+        type: "FRAME",
+        parentId: canvasStageId,
+        childrenIds: [mockSubBadgeId, mockSubDescId, mockSubBtnId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 132, height: 0, widthMode: "FIXED", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "VERTICAL",
+          gapToken: "space.gap.sm",
+          paddingXToken: "space.gap.sm",
+          paddingYToken: "space.gap.sm",
+          alignMain: "SPACE_BETWEEN",
+          alignCross: "STRETCH"
+        },
+        styleTokens: {
+          fillToken: "color.bg.surface",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        }
+      };
+
+      nodes[canvasStageId] = {
+        id: canvasStageId,
+        name: canvasStageId,
+        type: "FRAME",
+        parentId: canvasSplitId,
+        childrenIds: [mockMainId, mockSubId],
+        locked: false,
+        visible: true,
+        position: { x: 0, y: 0 },
+        size: { width: 0, height: 0, widthMode: "FILL", heightMode: "FILL" },
+        autoLayout: {
+          enabled: true,
+          direction: "HORIZONTAL",
+          gapToken: "space.gap.md",
+          paddingXToken: "space.padding.card",
+          paddingYToken: "space.padding.card",
+          alignMain: "START",
+          alignCross: "STRETCH"
+        },
+        styleTokens: {
+          fillToken: "color.bg.canvas",
+          strokeToken: "color.border",
+          radiusToken: "radius.button"
+        },
+        visual: {
+          variant: "canvas_stage"
+        }
+      };
+
+      nodes[canvasSplitId] = makeWrapperFrame(
+        canvasSplitId,
+        listId,
+        [layerTreeId, canvasStageId],
+        "HORIZONTAL",
+        { widthMode: "FILL", heightMode: "FILL", gapToken: "space.gap.sm", alignCross: "STRETCH" }
+      );
+    } else if (isGalleryGridScreen) {
       // 2×2 Visual Comparison Cards (No forced % progress bars)
       const gridRows = [
         [items4[0], items4[1]],
